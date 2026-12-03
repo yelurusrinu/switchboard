@@ -84,6 +84,7 @@ User=switchboard
 Group=switchboard
 WorkingDirectory=/var/lib/switchboard
 Environment=HOME=/var/lib/switchboard
+Environment=PATH=/var/lib/switchboard/.local/bin:/usr/local/bin:/usr/bin:/bin
 ExecStartPre=+/usr/local/bin/switchboard-env
 EnvironmentFile=-/etc/switchboard/env
 ExecStart=/opt/switchboard/switchboard -addr 127.0.0.1:7777 -origins ${SWITCHBOARD_PUBLIC_URL} -db /var/lib/switchboard/manager.db -log-json
