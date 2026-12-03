@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Chip, Input, MarkdownView, Modal, Spinner, UIcon, cx } from '@equal-work/ui';
 import { tokenStore } from '../lib/api';
+import { liveVoice } from '../lib/useVoice';
 import { apiBase, socketBase } from '../lib/server';
 import { Player, startMic, type Mic } from './audio';
 import { ContextMap, type GraphEdge, type GraphNode } from './ContextMap';
@@ -52,6 +53,9 @@ type Entry =
     }
   | { key: string; kind: 'action'; id: string }
   | { key: string; kind: 'note'; text: string };
+
+const IDLE_STOP_MS = 60_000;
+const SPEECH_RMS = 0.02;
 
 export type Pack = 'software' | 'factory' | 'field_service';
 
@@ -482,6 +486,8 @@ export function TalkPage({ embedded, tab: railTab = 'talk', onTab }: { embedded?
     void qc.invalidateQueries({ queryKey: ['voice-metrics'] });
   }, [qc]);
 
+  const lastActive = useRef(Date.now());
+
   const stop = useCallback(() => {
     mic.current?.stop();
     mic.current = null;
@@ -494,6 +500,7 @@ export function TalkPage({ embedded, tab: railTab = 'talk', onTab }: { embedded?
 
   const onMessage = useCallback(
     (ev: MessageEvent) => {
+      lastActive.current = Date.now();
       if (ev.data instanceof ArrayBuffer) {
         player.current.play(ev.data);
         return;
@@ -593,7 +600,9 @@ export function TalkPage({ embedded, tab: railTab = 'talk', onTab }: { embedded?
   );
 
   const start = useCallback(async () => {
+    if (ws.current && ws.current.readyState <= WebSocket.OPEN) return;
     setError('');
+    lastActive.current = Date.now();
     setStatus('connecting');
     player.current.unlock();
     const token = tokenStore.get();
@@ -604,7 +613,7 @@ export function TalkPage({ embedded, tab: railTab = 'talk', onTab }: { embedded?
     const socket = new WebSocket(`${socketBase()}/ws/voice?${params}`);
     socket.binaryType = 'arraybuffer';
     ws.current = socket;
-    socket.onmessage = onMessage;
+    socket.onmessage = (ev) => ws.current === socket && onMessage(ev);
     socket.onclose = () => {
       if (ws.current === socket) {
         mic.current?.stop();
@@ -615,10 +624,12 @@ export function TalkPage({ embedded, tab: railTab = 'talk', onTab }: { embedded?
     };
     socket.onopen = async () => {
       try {
-        mic.current = await startMic(
+        const opened = await startMic(
           (pcm) => socket.readyState === WebSocket.OPEN && socket.send(pcm),
-          (rms) => setLevel(rms),
+          (rms) => (rms > SPEECH_RMS && (lastActive.current = Date.now()), setLevel(rms)),
         );
+        if (ws.current !== socket) return opened.stop();
+        mic.current = opened;
       } catch (e) {
         setError(`Microphone: ${(e as Error).message}`);
         setStatus('error');
@@ -626,6 +637,17 @@ export function TalkPage({ embedded, tab: railTab = 'talk', onTab }: { embedded?
       }
     };
   }, [onMessage, noisy, person]);
+
+  useEffect(() => {
+    const hide = () => document.hidden && stop();
+    document.addEventListener('visibilitychange', hide);
+    const idle = window.setInterval(() => ws.current && Date.now() - lastActive.current > IDLE_STOP_MS && stop(), 5000);
+    return () => {
+      document.removeEventListener('visibilitychange', hide);
+      window.clearInterval(idle);
+      stop();
+    };
+  }, [stop]);
 
   function send(msg: object) {
     return ws.current?.readyState === WebSocket.OPEN && ws.current.send(JSON.stringify(msg));
@@ -641,6 +663,7 @@ export function TalkPage({ embedded, tab: railTab = 'talk', onTab }: { embedded?
   }
   const ask = (text: string) => {
     if (status === 'ready' || status === 'reconnecting') sendText(text);
+    else if (status === 'connecting') queued.current = text;
     else if (config.data?.hasKey && pack) {
       queued.current = text;
       void start();
@@ -664,6 +687,12 @@ export function TalkPage({ embedded, tab: railTab = 'talk', onTab }: { embedded?
   };
 
   const live = status === 'ready' || status === 'reconnecting';
+  const sessionOpen = status !== 'idle' && status !== 'error';
+  useEffect(() => {
+    if (!sessionOpen) return;
+    liveVoice.open += 1;
+    return () => void (liveVoice.open -= 1);
+  }, [sessionOpen]);
   const answerPath = [...lastHits.flatMap((h) => [`doc:${h.id}`, `rec:${h.id}`]), ...Object.keys(actions).map((id) => `act:${id}`)];
   const pending = Object.values(actions).filter((a) => a.status === 'pending');
 

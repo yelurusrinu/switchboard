@@ -31,6 +31,8 @@ function recognitionCtor(): (new () => Recognition) | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
+export const liveVoice = { open: 0 };
+
 export type VoicePhase = 'off' | 'listening' | 'thinking' | 'speaking';
 
 /** Text for speaking: no markdown, no long links. */
@@ -348,6 +350,10 @@ export function useVoice(onUtterance: (text: string) => void, lang = typeof navi
     (text: string) => {
       const words = speakable(text);
       if (!on.current) return;
+      if (liveVoice.open > 0) {
+        listen();
+        return;
+      }
       if (macVoice && words && player.current) {
         const a = player.current;
         const turn = turnNo.current;
