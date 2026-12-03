@@ -24,6 +24,7 @@ export function useHistoryList() {
     queryFn: () => call<{ sessions: HistorySession[] | null }>('/api/v1/voice/history?limit=20'),
     retry: false,
     staleTime: 30_000,
+    refetchOnWindowFocus: false,
   });
   const missing = q.error instanceof Error && q.error.message.startsWith('404');
   return { ...q, sessions: q.data?.sessions ?? [], missing };

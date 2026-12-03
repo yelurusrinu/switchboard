@@ -55,6 +55,9 @@ type Entry =
   | { key: string; kind: 'action'; id: string }
   | { key: string; kind: 'note'; text: string };
 
+// The page can be remounted by its parent (auth blip, layout switch); the transcript must outlive that.
+const kept: { token: string | null; entries: Entry[] } = { token: null, entries: [] };
+
 const IDLE_STOP_MS = 60_000;
 const SPEECH_RMS = 0.02;
 
@@ -340,6 +343,7 @@ export function TalkPage({ embedded, tab: railTab = 'talk', onTab }: { embedded?
   const config = useQuery({
     queryKey: ['voice-config'],
     queryFn: () => call<VoiceConfig>('/api/v1/voice/config'),
+    refetchOnWindowFocus: false,
   });
   const pack = (config.data?.pack || '') as Pack | '';
   const field = useQuery({
@@ -354,7 +358,11 @@ export function TalkPage({ embedded, tab: railTab = 'talk', onTab }: { embedded?
 
   const [status, setStatus] = useState<Status>('idle');
   const [error, setError] = useState('');
-  const [entries, setEntries] = useState<Entry[]>([]);
+  const [entries, setEntries] = useState<Entry[]>(() => (kept.token === tokenStore.get() ? kept.entries : []));
+  useEffect(() => {
+    kept.token = tokenStore.get();
+    kept.entries = entries;
+  }, [entries]);
   const [actions, setActions] = useState<Record<string, VoiceAction>>({});
   const [speaking, setSpeaking] = useState(false);
   const [level, setLevel] = useState(0);
@@ -852,8 +860,8 @@ export function TalkPage({ embedded, tab: railTab = 'talk', onTab }: { embedded?
           <div ref={scroller} className={cx('min-h-0 flex-1 overflow-y-auto', FULL.includes(railTab) ? 'hidden' : railTab !== 'talk' && 'hidden lg:block')}>
             <div className="mx-auto w-full max-w-3xl space-y-3 px-4 py-5">
               {config.data && !config.data.hasKey && <KeyCard onAdd={() => setSettings(true)} />}
-              {entries.length === 0 && recent && status === 'idle' && <RecentTranscript session={recent} onStart={() => void start()} />}
-              {entries.length === 0 && !(recent && status === 'idle') &&
+              {entries.length === 0 && recent && !live && <RecentTranscript session={recent} onStart={() => void start()} />}
+              {entries.length === 0 && !(recent && !live) &&
                 (pack ? <Welcome pack={pack} state={field.data} onAsk={ask} /> : config.data && <PackPicker onPicked={() => void qc.invalidateQueries()} />)}
               {entries.map((e) => (
                 <EntryView key={e.key} entry={e} action={e.kind === 'action' ? actions[e.id] : undefined} onConfirm={(id) => send({ type: 'confirm', id })} onCancel={(id) => send({ type: 'cancel', id })} />

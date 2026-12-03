@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { tokenStore } from '../lib/api';
 import { PACK_INFO, TalkPage } from './TalkPage';
+
+let n = 0;
 
 class FakeSocket {
   static CONNECTING = 0; static OPEN = 1; static CLOSING = 2; static CLOSED = 3;
@@ -19,6 +22,7 @@ class FakeCtx {
 }
 
 function setup() {
+  tokenStore.set(`test-token-${++n}`);
   FakeSocket.all = [];
   const track = { stop: vi.fn() };
   vi.stubGlobal('WebSocket', FakeSocket);
@@ -96,5 +100,25 @@ describe('Live session ownership', () => {
     await waitFor(() => expect(FakeSocket.all.length).toBe(1));
     view.unmount();
     expect(FakeSocket.all[0].readyState).toBe(3);
+  });
+});
+
+describe('transcript survives', () => {
+  it('a remount keeps what was said', async () => {
+    const { view } = setup();
+    fireEvent.click(await screen.findByText(PACK_INFO.factory.examples[0], { exact: false }));
+    await waitFor(() => expect(FakeSocket.all.length).toBe(1));
+    await act(async () => {
+      FakeSocket.all[0].readyState = 1;
+      FakeSocket.all[0].onmessage?.({ data: JSON.stringify({ type: 'agent', text: 'Stop pump P-3 now.' }) });
+    });
+    expect(await screen.findByText('Stop pump P-3 now.')).toBeTruthy();
+    view.unmount();
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <TalkPage />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText('Stop pump P-3 now.')).toBeTruthy();
   });
 });
