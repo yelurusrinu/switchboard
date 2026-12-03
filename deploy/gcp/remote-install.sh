@@ -85,6 +85,7 @@ Group=switchboard
 WorkingDirectory=/var/lib/switchboard
 Environment=HOME=/var/lib/switchboard
 Environment=PATH=/var/lib/switchboard/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=JCODE_RUNTIME_DIR=/tmp/jcode-switchboard
 ExecStartPre=+/usr/local/bin/switchboard-env
 EnvironmentFile=-/etc/switchboard/env
 ExecStart=/opt/switchboard/switchboard -addr 127.0.0.1:7777 -origins ${SWITCHBOARD_PUBLIC_URL} -db /var/lib/switchboard/manager.db -log-json
@@ -132,8 +133,31 @@ if [ ! -x /var/lib/switchboard/.local/bin/jcode ]; then
   sudo -u switchboard -H bash -c 'cd ~ && curl -fsSL https://jcode.sh/install | bash'
 fi
 
+# jcode's daemon owns /tmp/jcode-switchboard/jcode.sock and quits after 5 idle minutes; nothing else restarts it on a server.
+cat >/etc/systemd/system/jcode.service <<'JUNIT'
+[Unit]
+Description=jcode daemon for Switchboard
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=switchboard
+Group=switchboard
+WorkingDirectory=/var/lib/switchboard
+Environment=HOME=/var/lib/switchboard
+Environment=PATH=/var/lib/switchboard/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=JCODE_RUNTIME_DIR=/tmp/jcode-switchboard
+ExecStart=/var/lib/switchboard/.local/bin/jcode serve
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+JUNIT
+
 systemctl daemon-reload
-systemctl enable switchboard >/dev/null 2>&1
+systemctl enable jcode switchboard >/dev/null 2>&1
+systemctl restart jcode
 systemctl restart switchboard
 systemctl enable caddy >/dev/null 2>&1
 systemctl reload caddy 2>/dev/null || systemctl restart caddy
