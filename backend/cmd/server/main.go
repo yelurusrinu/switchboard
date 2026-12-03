@@ -395,6 +395,7 @@ func run(log *slog.Logger, addr, dbPath, socketPath, binary, extraOrigins string
 			inbox.LoadConnectorConfig(filepath.Join(home, ".config", "work-manager", "connectors.json"))
 		}
 		apiServer.Inbox.OAuth.After = "http://" + addr + "/inbox"
+		configureInboxGoogle(apiServer.Inbox.OAuth)
 		// From the Mac app: back to the app, not to a browser tab.
 		if appBundle() != "" {
 			apiServer.Inbox.OAuth.AppLink = "dispatch://inbox"

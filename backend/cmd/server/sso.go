@@ -9,6 +9,7 @@ import (
 
 	"github.com/bhargava/equal-work-manager/backend/internal/api"
 	"github.com/bhargava/equal-work-manager/backend/internal/authdb"
+	"github.com/bhargava/equal-work-manager/backend/internal/inbox"
 	"github.com/bhargava/equal-work-manager/backend/internal/oidc"
 )
 
@@ -88,6 +89,19 @@ func googleFromEnv(clientID string) api.SSOConfig {
 		}
 	}
 	return config
+}
+
+// configureInboxGoogle points Gmail connect at our Google app and public URL when they are set.
+func configureInboxGoogle(o *inbox.OAuth) {
+	id := strings.TrimSpace(os.Getenv("SWITCHBOARD_GOOGLE_CLIENT_ID"))
+	secret := strings.TrimSpace(os.Getenv("SWITCHBOARD_GOOGLE_CLIENT_SECRET"))
+	if id != "" && secret != "" {
+		inbox.GoogleApp = inbox.Credentials{ClientID: id, ClientSecret: secret}
+	}
+	if public := strings.TrimRight(strings.TrimSpace(os.Getenv("SWITCHBOARD_PUBLIC_URL")), "/"); public != "" {
+		o.RedirectBase = public
+		o.After = public + "/inbox"
+	}
 }
 
 func envOr(key, fallback string) string {

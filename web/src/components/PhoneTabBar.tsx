@@ -4,10 +4,10 @@ import { ColorIcon, UIcon } from '@equal-work/ui';
 import { useState } from 'react';
 
 /**
- * The phone's tab bar (mobile app): the four most used areas either side of
- * one large centre button that opens the assistant, which can do anything an
- * action in Switchboard can (every action is an MCP tool). A long press starts a
- * voice conversation straight away. The rest of the areas sit under More.
+ * The phone's tab bar (mobile app): the most used areas either side of one large
+ * centre button. With the Voice area present the button opens it (one voice entry,
+ * not two); otherwise it opens the assistant. A long press starts a voice
+ * conversation straight away. The rest of the areas sit under More.
  */
 export function PhoneTabBar({
   areas,
@@ -19,9 +19,10 @@ export function PhoneTabBar({
   onArea: (area: string) => void;
 }) {
   const [more, setMore] = useState(false);
-  const order = ['voice', 'inbox', 'sessions', 'tasks'];
+  const order = ['inbox', 'sessions', 'tasks', 'meetings'];
   const main = order.map((a) => areas.find((x) => x.area === a)).filter((x): x is (typeof areas)[number] => !!x);
-  const rest = areas.filter((a) => !order.includes(a.area));
+  const rest = areas.filter((a) => !order.includes(a.area) && a.area !== 'voice');
+  const hasVoice = areas.some((a) => a.area === 'voice');
   const left = main.slice(0, 2);
   const right = main.slice(2);
   const openAssistant = (voice: boolean) => window.dispatchEvent(new CustomEvent('assistant:open', { detail: { voice } }));
@@ -111,9 +112,10 @@ export function PhoneTabBar({
           <div className="relative flex flex-1 justify-center">
             <button
               type="button"
-              aria-label="Assistant"
-              title="Assistant"
-              onClick={() => openAssistant(false)}
+              aria-label={hasVoice ? 'Voice' : 'Assistant'}
+              title={hasVoice ? 'Voice' : 'Assistant'}
+              aria-current={active === 'voice' ? 'page' : undefined}
+              onClick={() => (setMore(false), hasVoice ? onArea('voice') : openAssistant(false))}
               onPointerDown={() => {
                 pressTimer = window.setTimeout(() => {
                   pressTimer = -1;
@@ -127,7 +129,7 @@ export function PhoneTabBar({
               className="-mt-6 grid h-14 w-14 place-items-center rounded-full bg-gradient-to-br from-brand-400 to-brand-600 text-white shadow-lg shadow-brand-500/30 ring-4 ring-bg-elevated active:scale-95"
               data-testid="tab-assistant"
             >
-              <UIcon name="solar:stars-minimalistic-bold" size={26} aria-hidden />
+              <UIcon name={hasVoice ? 'solar:microphone-3-bold' : 'solar:stars-minimalistic-bold'} size={26} aria-hidden />
             </button>
           </div>
           {right.map(tab)}

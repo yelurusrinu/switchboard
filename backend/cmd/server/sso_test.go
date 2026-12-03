@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/bhargava/equal-work-manager/backend/internal/api"
+	"github.com/bhargava/equal-work-manager/backend/internal/inbox"
 )
 
 /**
@@ -257,5 +258,23 @@ func TestCheckSSOConfigGoogle(t *testing.T) {
 	}
 	if err := checkSSOConfig(base(), "127.0.0.1:7777", true); err == nil {
 		t.Fatal("local trust with google was accepted")
+	}
+}
+
+func TestConfigureInboxGoogle(t *testing.T) {
+	clearGoogleEnv(t)
+	defer func() { inbox.GoogleApp = inbox.Credentials{} }()
+	o := &inbox.OAuth{After: "http://127.0.0.1:7777/inbox"}
+	configureInboxGoogle(o)
+	if inbox.GoogleApp.ClientID != "" || o.RedirectBase != "" || o.After != "http://127.0.0.1:7777/inbox" {
+		t.Fatalf("unset env changed config: %+v %+v", inbox.GoogleApp, o)
+	}
+	t.Setenv("SWITCHBOARD_GOOGLE_CLIENT_ID", "cid")
+	t.Setenv("SWITCHBOARD_GOOGLE_CLIENT_SECRET", "placeholder")
+	t.Setenv("SWITCHBOARD_PUBLIC_URL", "https://35-244-49-171.sslip.io/")
+	configureInboxGoogle(o)
+	if inbox.GoogleApp.ClientID != "cid" || o.RedirectBase != "https://35-244-49-171.sslip.io" ||
+		o.CallbackURLs()["google"] != "https://35-244-49-171.sslip.io/api/oauth/gmail/callback" {
+		t.Fatalf("config = %+v %+v", inbox.GoogleApp, o.CallbackURLs())
 	}
 }

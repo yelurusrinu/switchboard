@@ -162,7 +162,14 @@ type Credentials struct {
 func credKey(provider string) string { return "client:" + provider }
 
 // LoadCredentials reads an OAuth app's credentials.
+// GoogleApp, when set from SWITCHBOARD_GOOGLE_CLIENT_ID/SECRET, is the "google"
+// (Gmail) app and wins over any stored one.
+var GoogleApp Credentials
+
 func LoadCredentials(s Secrets, provider string) (Credentials, error) {
+	if provider == "google" && GoogleApp.ClientID != "" && GoogleApp.ClientSecret != "" {
+		return GoogleApp, nil
+	}
 	raw, err := s.Get(credKey(provider))
 	if err != nil {
 		return Credentials{}, err

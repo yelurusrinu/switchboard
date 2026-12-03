@@ -113,6 +113,7 @@ type OAuth struct {
 
 type pendingConnect struct {
 	source string
+	creds  Credentials
 	// conn is the connection being connected ("gmail", "gmail~2").
 	conn   string
 	state  string
@@ -202,6 +203,12 @@ func (o *OAuth) Start(source string, conn ...string) (string, error) {
 	if o.pending != nil {
 		o.stopLocked()
 	}
+	if !o.listens() {
+		p := &pendingConnect{source: source, creds: creds, conn: target, state: state, result: make(chan error, 1)}
+		o.pending = p
+		o.expire(p)
+		return consent, nil
+	}
 	u, _ := url.Parse(o.base())
 	host := u.Host
 	if !strings.Contains(host, ":") {
@@ -237,6 +244,11 @@ func (o *OAuth) Start(source string, conn ...string) (string, error) {
 		go func() { _ = p.srv.Serve(ln6) }()
 	}
 	o.pending = p
+	o.expire(p)
+	return consent, nil
+}
+
+func (o *OAuth) expire(p *pendingConnect) {
 	go func() {
 		select {
 		case <-p.result:
@@ -248,7 +260,33 @@ func (o *OAuth) Start(source string, conn ...string) (string, error) {
 		}
 		o.mu.Unlock()
 	}()
-	return consent, nil
+}
+
+// listens reports whether connects open their own loopback listener; a public
+// RedirectBase (SWITCHBOARD_PUBLIC_URL) is served by the main server's HandleCallback.
+func (o *OAuth) listens() bool {
+	u, err := url.Parse(o.base())
+	if err != nil {
+		return true
+	}
+	host := u.Hostname()
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+// HandleCallback is GET /api/oauth/{source}/callback on the main server, used when !listens().
+func (o *OAuth) HandleCallback(w http.ResponseWriter, r *http.Request) {
+	o.mu.Lock()
+	p := o.pending
+	o.mu.Unlock()
+	if o.listens() || p == nil || p.source != r.PathValue("source") {
+		o.respondDone(w, errors.New("no sign-in is in progress; start again from Dispatch"))
+		return
+	}
+	o.handleCallback(w, r, p, p.creds)
 }
 
 // stopLocked ends the pending connect's listener. Closed at once, not in the
@@ -259,7 +297,9 @@ func (o *OAuth) stopLocked() {
 	}
 	srv := o.pending.srv
 	o.pending = nil
-	_ = srv.Close()
+	if srv != nil {
+		_ = srv.Close()
+	}
 }
 
 // respondDone is the page the browser shows when a connect is over. In the

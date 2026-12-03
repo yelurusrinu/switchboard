@@ -21,6 +21,14 @@ import (
 	"github.com/bhargava/equal-work-manager/backend/internal/store"
 )
 
+func (s *Server) handleInboxOAuthCallback(w http.ResponseWriter, r *http.Request) {
+	if s.Inbox == nil || s.Inbox.OAuth == nil {
+		http.NotFound(w, r)
+		return
+	}
+	s.Inbox.OAuth.HandleCallback(w, r)
+}
+
 // handleHealthz is the plain liveness probe Caddy and uptime checks hit; it touches nothing.
 func handleHealthz(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")

@@ -340,6 +340,8 @@ func (s *Server) Routes(webFS http.Handler) http.Handler {
 	// before it has one, and health must work for process supervision.
 	mux.HandleFunc("GET /api/v1/health", s.handleHealth)
 	mux.HandleFunc("GET /healthz", handleHealthz)
+	// Unauthenticated: the provider redirects the browser here; the connect's state guards it.
+	mux.HandleFunc("GET /api/oauth/{source}/callback", s.handleInboxOAuthCallback)
 	/**
 	 * Unauthenticated, deliberately.
 	 *
