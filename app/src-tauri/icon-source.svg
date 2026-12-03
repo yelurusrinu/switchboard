@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!--
+    The app icon is the mark the header already uses: a "J" on the brand teal.
+
+    Drawn rather than borrowed. Copying another project's placeholder icon is how
+    two unrelated apps end up indistinguishable in a dock, which is the one job
+    an icon has.
+
+    A squircle, not a full-bleed square: macOS masks to its own rounded rect and
+    Android to whatever the launcher chooses, so the mark is kept well inside the
+    safe area where every mask leaves it intact.
+  -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2dd4bf"/>
+      <stop offset="100%" stop-color="#0d9488"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" rx="230" fill="url(#bg)"/>
+  <text x="512" y="512"
+        font-family="Helvetica Neue, Helvetica, Arial, sans-serif"
+        font-size="620" font-weight="700"
+        fill="#ffffff"
+        text-anchor="middle" dominant-baseline="central">J</text>
+</svg>

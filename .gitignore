@@ -1,0 +1,74 @@
+node_modules/
+dist/
+# ... except the embed directory's placeholder. `//go:embed all:dist` fails the
+# build when the directory has no files at all, so without this a fresh clone
+# cannot compile the backend even to run its tests.
+#
+# Excluding the directory and then re-including a file inside it does not work:
+# git never descends into an excluded directory, so the negation is never
+# considered. The directory itself has to stay searchable, with its contents
+# excluded instead, before the placeholder can be re-included.
+!backend/internal/web/dist/
+backend/internal/web/dist/*
+!backend/internal/web/dist/.gitkeep
+*.db
+*.db-journal
+.DS_Store
+/backend/jcode-manager
+# The service binary built at the repo root. 25MB of compiled output does not
+# belong in history; rebuild with: go build -C backend -o ../jcode-manager ./cmd/server
+/jcode-manager
+/web/.vite/
+browser-check/
+
+# Incremental typecheck cache: churns on every build and belongs to no one.
+*.tsbuildinfo
+
+# Images pasted into the composer: written beside the session at runtime, not
+# source. The Manager creates this per working directory.
+.jcode-manager/
+
+# Native macOS app build output
+/mac/build/
+
+# Tauri build output and the generated native projects. `tauri android init`
+# regenerates gen/android from the config, so it is derived rather than source.
+/app/src-tauri/target/
+/app/src-tauri/gen/
+# The Manager server copied into the app bundle: build output, same as the one
+# at the repo root. Rebuild with scripts/build-app.sh
+/app/src-tauri/binaries/
+# The app's copy of the web assets.
+/web/dist-app/
+
+# Scratch output from local runs: audits, screenshots, exports. Nothing here is
+# source, and some of it is a snapshot of one person's real sessions, which is
+# exactly the sort of thing that should not reach a public repository.
+/output/
+
+# Agent scratch state (oh-my-claudecode and friends): per-machine, per-person.
+/.omc/
+
+# Ad-hoc browser checks written during a debugging session. The ones worth
+# keeping are registered in web/scripts/run-browser-checks.sh; these are not.
+/web/scripts/tmp-*.mjs
+
+# Compiled helpers from backend/cmd/*, built into backend/ by hand. Each has
+# source under backend/cmd/<name>; the binary is output. Four of them were
+# committed, at 30MB, which is a third of a fresh clone for files that rebuild
+# in seconds with: go build -C backend ./cmd/<name>
+/backend/check-concurrency
+/backend/check-restart
+/backend/e2e
+/backend/straycheck
+
+# Environment files. Nothing here reads one today, so this is not fixing a leak
+# but preventing one: the repository holds proprietary source in a private
+# remote, and a credential committed once stays in history whether or not it is
+# deleted afterwards. Cheaper to ignore now than to rewrite 277 commits later.
+.env
+.env.*
+!.env.example
+
+# The speech engine build (whisper.cpp checkout and binary): rebuilt by mac/speech/build-engine.sh
+/mac/speech/build/

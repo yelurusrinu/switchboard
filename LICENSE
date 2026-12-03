@@ -1,0 +1,57 @@
+Work Manager — Licence
+
+Copyright (c) 2026 Bhargava Chinthoju. All rights reserved.
+
+Free to use. Not open source.
+
+WHAT YOU MAY DO
+
+You are granted a perpetual, worldwide, royalty-free, non-exclusive licence to
+install and use Work Manager, for any purpose including commercial use, on any
+number of machines. You do not owe anything for it, and no part of it is
+withheld behind a payment.
+
+You may make copies for your own backup, and you may share an unmodified copy
+of an official release with someone else, provided this licence travels with
+it and you charge nothing for it.
+
+WHAT YOU MAY NOT DO
+
+The source code is not licensed to you. Without prior written permission from
+the copyright holder, you may not:
+
+  - modify, adapt, or create derivative works;
+  - redistribute a modified version, or distribute your own build;
+  - sell, rent, sublicense, or offer it as a paid or hosted service;
+  - reverse engineer, decompile, or disassemble it, except to the extent that
+    applicable law expressly permits despite this restriction;
+  - remove or alter this licence, the copyright notice, or any attribution.
+
+Nothing here restricts you from using Work Manager to develop software of your
+own, including commercial and proprietary software. Your work is yours.
+
+THIRD-PARTY COMPONENTS
+
+Work Manager includes open source components under their own licences, which
+continue to govern those components and are unaffected by this one. jcode,
+Claude Code and Codex are separate programs with their own terms; this licence
+grants no rights in them.
+
+NO WARRANTY
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHOR OR COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Work Manager runs agents that read and write files on your machine and act on
+your behalf. You are responsible for what you ask it to do and for keeping
+backups of anything you would not want changed.
+
+QUESTIONS
+
+For permission to do anything this licence does not allow, ask. The answer may
+well be yes.

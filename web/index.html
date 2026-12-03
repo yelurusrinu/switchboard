@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!--
+      viewport-fit=cover is what makes env(safe-area-inset-*) mean anything.
+
+      Without it the webview lays out inside the system bars and the insets are
+      all zero, which is fine in a browser and wrong in the Android app: the
+      header rendered underneath the status bar, so the clock sat on top of the
+      product name and the account avatar was behind the battery icon. Opting
+      into the full window and then padding by the inset is the only way to get
+      a header that reaches the edges without colliding with what is drawn over
+      them.
+    -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!--
+      The favicon, at the two sizes browsers actually pick between: 16 for the
+      tab, 32 for bookmarks and the retina tab. Generated from the same
+      256x256 mark the app header uses, so the tab and the product agree.
+
+      Real files under public/ rather than a data URI, because a favicon is
+      requested before the CSS bundle parses and an inline one would still
+      leave the default globe for that first moment. They are copied verbatim
+      into the build, which is also what puts them inside the Go binary.
+    -->
+    <link rel="icon" type="image/svg+xml" href="/pets/owl.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <!-- Installable on a phone ("Add to Home Screen"): opens full screen, like an app. -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Switchboard" />
+    <meta name="theme-color" content="#0f766e" />
+    <title>Switchboard</title>
+    <script>
+      // Resolve the theme before the first paint.
+      //
+      // The class used to be hardcoded on <html>, which meant the palette could
+      // not be chosen. Now it is stored, and setting it from React would be too
+      // late: the browser paints once before hydration, so a user who picked
+      // light would see a dark flash on every load.
+      //
+      // Kept deliberately tiny and dependency-free, and mirrored by
+      // src/lib/theme.ts. Any change belongs in both.
+      (function () {
+        try {
+          var stored = localStorage.getItem('jcode-manager.theme');
+          var dark =
+            stored === 'dark' ||
+            ((stored === 'system' || !stored) &&
+              window.matchMedia('(prefers-color-scheme: dark)').matches);
+          document.documentElement.classList.toggle('dark', dark);
+        } catch (error) {
+          // Storage can be refused. Dark is the palette this app shipped with,
+          // so it is the safer thing to fall back to.
+          document.documentElement.classList.add('dark');
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

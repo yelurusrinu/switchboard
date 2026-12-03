@@ -1,0 +1,46 @@
+:root {
+  --c-bg: 246 248 250;
+  --c-bg-subtle: 255 255 255;
+  --c-bg-muted: 236 240 244;
+  --c-bg-elevated: 255 255 255;
+  --c-fg: 15 23 32;
+  --c-fg-muted: 55 65 81;
+  --c-fg-subtle: 100 112 128;
+  --c-border: 220 226 233;
+  --c-brand-50: 240 253 250;
+  --c-brand-100: 204 251 241;
+  --c-brand-200: 153 246 228;
+  --c-brand-300: 94 234 212;
+  --c-brand-400: 45 212 191;
+  --c-brand-500: 20 184 166;
+  --c-brand-600: 13 148 136;
+  --c-brand-700: 15 118 110;
+  --c-brand-800: 17 94 89;
+  --c-brand-900: 19 78 74;
+  --c-danger: 220 38 38;
+  --c-warning: 202 120 6;
+  --c-success: 22 163 74;
+  --c-accent: 99 102 241;
+  color-scheme: light;
+}
+
+html.dark {
+  --c-bg: 22 34 42;
+  --c-bg-subtle: 28 42 51;
+  --c-bg-muted: 40 56 66;
+  --c-bg-elevated: 32 47 57;
+  --c-fg: 241 245 249;
+  --c-fg-muted: 220 228 238;
+  --c-fg-subtle: 198 212 230;
+  --c-border: 56 74 86;
+  --c-danger: 248 113 113;
+  --c-warning: 251 191 36;
+  --c-success: 74 222 128;
+  --c-accent: 165 180 252;
+  color-scheme: dark;
+}
+
+body {
+  background-color: rgb(var(--c-bg));
+  color: rgb(var(--c-fg));
+}

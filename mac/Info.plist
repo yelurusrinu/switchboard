@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>Dispatch</string>
+  <key>CFBundleDisplayName</key><string>Dispatch</string>
+  <key>CFBundleExecutable</key><string>JcodeManager</string>
+  <key>CFBundleIdentifier</key><string>work.equal.manager</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>0.1.0</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
+  <!-- The hub this app signs in to at first open (updates and the connection settings come from it). Passed to the server as
+       JCM_HUB_DOMAIN. Kept here, not compiled into the server, which must not carry company names (embedded_secrets_test.go). -->
+  <key>DispatchHubDomain</key><string>manager.dev.equal.in</string>
+  <!-- Shown in the About window and in Finder's Get Info. Work Manager is free
+       to use but not open source, so the reserved rights belong where a person
+       actually looks for them rather than only in a LICENSE file they will
+       never open. See docs/ADR/010-free-not-open-source.md. -->
+  <key>NSHumanReadableCopyright</key>
+  <string>Copyright © 2026 Bhargava Chinthoju. All rights reserved. Free to use.</string>
+  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <!-- Dictation in the composer. Without this key macOS refuses the microphone
+       outright, before the user is ever asked. -->
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Dispatch uses the microphone for dictation, voice notes and meeting notes. Only the text is kept; the audio is never stored.</string>
+  <!-- Meeting and voice notes use macOS speech recognition (in the web view).
+       Without this key WebKit refuses it as if the microphone were denied. -->
+  <key>NSSpeechRecognitionUsageDescription</key>
+  <string>Dispatch turns speech into text for voice notes and meeting notes. Only the text is kept.</string>
+  <!-- Meeting notes hear the call's own audio (a Core Audio tap) so the
+       other side is in the notes even on headphones. -->
+  <key>NSAudioCaptureUsageDescription</key>
+  <string>Dispatch listens to the call you are taking notes on, so the other side is in your notes. Only the text is kept; the audio is never stored.</string>
+  <!-- "Look at my screen" in the pet: the window in front, read as text, only
+       when you send a question with it switched on. -->
+  <key>NSScreenCaptureUsageDescription</key>
+  <string>Dispatch reads the window in front, as text, only when you ask the pet a question with "Look at my screen" switched on. Nothing is stored.</string>
+  <!-- The desk pet: a small board on your desk that shows what the floating pet shows. Asked for only when
+       "Desk pet" is switched on in the menu. -->
+  <key>NSBluetoothAlwaysUsageDescription</key>
+  <string>Dispatch talks to your desk pet over Bluetooth, to show it your new messages and questions. Nothing else is shared.</string>
+  <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
+  <!-- dispatch:// opens the app: a sign-in (Google, Slack, Teams) that ends
+       in the browser sends you back here instead of to a browser tab. -->
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key><string>work.equal.manager</string>
+      <key>CFBundleURLSchemes</key>
+      <array><string>dispatch</string></array>
+    </dict>
+  </array>
+  <key>NSAppTransportSecurity</key>
+  <dict>
+    <key>NSAllowsLocalNetworking</key><true/>
+  </dict>
+</dict>
+</plist>

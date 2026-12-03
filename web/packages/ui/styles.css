@@ -1,0 +1,52 @@
+@layer components {
+  .card {
+    @apply rounded-xl border border-border/60 shadow-elevated;
+    background-color: rgb(var(--c-bg-subtle) / 0.82);
+    backdrop-filter: blur(12px);
+  }
+  .btn-elevated {
+    box-shadow: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 1px 2px rgb(0 0 0 / 0.12);
+  }
+  .btn-elevated-primary {
+    box-shadow: 0 1px 0 rgb(255 255 255 / 0.18) inset, 0 4px 14px -4px rgb(var(--c-brand-500) / 0.55);
+  }
+  .ew-glow-edge {
+    @apply relative rounded-2xl p-px;
+    background: linear-gradient(135deg, rgb(var(--c-brand-400) / 0.7), rgb(var(--c-accent) / 0.35), rgb(var(--c-brand-600) / 0.7));
+  }
+  .ew-md { @apply text-[14px] leading-relaxed text-fg; overflow-wrap: anywhere; }
+  .ew-md > * + * { margin-top: 0.6em; }
+  .ew-md h1 { @apply text-xl font-semibold; }
+  .ew-md h2 { @apply text-lg font-semibold; }
+  .ew-md h3 { @apply text-base font-semibold; }
+  .ew-md h4, .ew-md h5, .ew-md h6 { @apply font-semibold; }
+  .ew-md a { @apply text-brand-500 underline decoration-brand-500/40 hover:decoration-brand-500; }
+  .ew-md ul { @apply list-disc pl-5; }
+  .ew-md ol { @apply list-decimal pl-5; }
+  .ew-md li + li { margin-top: 0.2em; }
+  .ew-md blockquote { @apply border-l-2 border-border pl-3 text-fg-muted; }
+  .ew-md code:not(pre code) { @apply rounded bg-bg-muted px-1 py-0.5 font-mono text-[0.88em]; }
+  .ew-md table { @apply block max-w-full overflow-x-auto border-collapse text-[13px]; }
+  .ew-md th, .ew-md td { @apply border border-border/70 px-2 py-1 text-left align-top; }
+  .ew-md th { @apply bg-bg-muted/60 font-semibold; }
+  .ew-md hr { @apply border-border; }
+  .ew-md img { @apply max-w-full rounded; }
+  .ew-code { @apply overflow-x-auto rounded-lg border border-border/60 bg-bg-muted/60 p-3 font-mono text-[12.5px] leading-relaxed; }
+  .ew-rte p.is-editor-empty:first-child::before { content: attr(data-placeholder); float: left; height: 0; @apply pointer-events-none text-fg-subtle; }
+  .ew-rte ul { @apply list-disc pl-5; }
+  .ew-rte ol { @apply list-decimal pl-5; }
+  .ew-rte a { @apply text-brand-500 underline; }
+  .ew-rte blockquote { @apply border-l-2 border-border pl-3 text-fg-muted; }
+}
+
+@keyframes ew-spin { to { transform: rotate(360deg); } }
+@keyframes ew-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ew-pop-in { from { opacity: 0; transform: translateY(4px) scale(0.98); } to { opacity: 1; transform: none; } }
+
+@keyframes ew-orb-breathe { 0%, 100% { transform: scale(1); opacity: 0.55; } 50% { transform: scale(1.12); opacity: 0.25; } }
+@keyframes ew-orb-think { to { transform: rotate(360deg); } }
+@keyframes ew-bar { 0%, 100% { transform: scaleY(0.35); } 50% { transform: scaleY(1); } }
+.ew-orb-ring { animation: ew-orb-breathe 1.6s ease-in-out infinite; }
+.ew-orb-think { animation: ew-orb-think 1.1s linear infinite; }
+.ew-bar { animation: ew-bar 0.9s ease-in-out infinite; transform-origin: center; }
+@media (prefers-reduced-motion: reduce) { .ew-orb-ring, .ew-orb-think, .ew-bar { animation: none; } }

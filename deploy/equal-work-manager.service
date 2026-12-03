@@ -1,0 +1,78 @@
+[Unit]
+# Work Manager, as a service rather than a process someone left running.
+#
+# It was started from a shell before this existed, and it died with that shell:
+# the log simply stops mid-request, with no crash, no OOM and no reboot on a box
+# with 490 days of uptime. That is the failure this unit removes. A tool people
+# are told to rely on cannot depend on a terminal staying open.
+Description=Equal Work Manager
+Documentation=https://github.com/inifity-tech/equal-work-manager
+After=network-online.target
+Wants=network-online.target
+
+# Ten failures in five minutes stops the retries. Restarting forever through a
+# genuine misconfiguration turns one broken deploy into an endless loop that
+# fills the journal and buries the original error.
+#
+# These belong in [Unit], not [Service], which is where they were first written:
+# systemd logs "Unknown key name ... ignoring" and carries on, so the unit still
+# starts and the limit silently does nothing. A guard that is quietly absent is
+# worse than no guard, because it is believed to be there.
+StartLimitIntervalSec=300
+StartLimitBurst=10
+
+[Service]
+Type=simple
+User=ubuntu
+Group=ubuntu
+# /opt, not a home directory.
+#
+# The server used to run from /home/ubuntu/Projects/equal-work-manager, which
+# put the live binary inside the tree people browse and start sessions in. Once
+# each account got its own workspace that became plainly wrong: the running
+# deployment is infrastructure, not somebody's work, and an agent should not be
+# able to reach the executable that is serving it.
+WorkingDirectory=/opt/equal-work-manager
+
+# The identity provider settings live here, not in this unit and not in the
+# command line. A flag is visible to every user on the box through `ps`, and one
+# of these is a client secret; this file is root-owned and 0600.
+EnvironmentFile=/etc/equal-work-manager.env
+
+# Loopback, deliberately. nginx holds the certificate and is the only way in,
+# so binding a public address here would leave a second door open beside the
+# encrypted one, serving the same API over plain HTTP.
+ExecStart=/opt/equal-work-manager/equal-work-manager -addr 127.0.0.1:7777
+
+# jcode lives in the user's own bin directory, which a systemd unit does not
+# inherit. Without this the Manager starts, serves the UI, and reports jcode as
+# not installed.
+Environment=PATH=/home/ubuntu/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=HOME=/home/ubuntu
+
+# UID, and it is load-bearing.
+#
+# jcode names its socket directory from $UID, falling back to $USER. systemd
+# sets USER but not UID, so a bridge started from this unit proxied to
+# /tmp/jcode-ubuntu/jcode.sock while the jcode server, started from a login
+# shell where UID is set, listened on /tmp/jcode-1000/jcode.sock.
+#
+# Two directories, and nothing joining them. The bridge accepted every
+# connection and dropped it immediately, which the Manager reported as
+# "handshake: EOF" and a person saw as "jcode could not complete the request".
+# Nothing looked broken: the bridge was running, the socket file existed, and
+# jcode auth status was healthy.
+#
+# Confirmed by running the bridge both ways on the box: with UID unset it
+# targets jcode-ubuntu, with UID=1000 it targets jcode-1000.
+Environment=UID=1000
+
+Restart=always
+RestartSec=5
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=equal-work-manager
+
+[Install]
+WantedBy=multi-user.target

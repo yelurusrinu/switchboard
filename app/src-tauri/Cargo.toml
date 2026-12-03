@@ -1,0 +1,27 @@
+[package]
+name = "equal-work-manager-app"
+version = "0.1.0"
+description = "Manage many jcode agent sessions at once"
+edition = "2021"
+rust-version = "1.77.2"
+
+[lib]
+# Tauri builds the mobile targets as a library: the Android activity calls into
+# this rather than starting at a main(). The desktop binary calls the same entry
+# point, so both platforms run identical startup code.
+name = "equal_work_manager_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+
+# Scanning the Mac's pairing QR code from inside the app (Android, iOS).
+[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
+tauri-plugin-barcode-scanner = "~2.5"
+
+[features]
+# Used by `tauri dev` to keep devtools available in a debug build.
+default = []

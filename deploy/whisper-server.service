@@ -1,0 +1,19 @@
+[Unit]
+Description=Whisper speech-to-text server (dictation for Work Manager)
+After=network.target
+
+[Service]
+User=ubuntu
+# The server converts uploads by shelling out to ffmpeg and writes the scratch
+# .wav to its CURRENT DIRECTORY. systemd starts units in /, which ubuntu cannot
+# write to, so every request failed with "FFmpeg conversion failed" while
+# ffmpeg itself was fine. A writable working directory is the fix.
+WorkingDirectory=/var/lib/whisper-server
+# 127.0.0.1, never 0.0.0.0. This endpoint takes audio and has no auth of its
+# own, so the bind address is the only thing keeping it private.
+ExecStart=/opt/whisper/whisper.cpp/build/bin/whisper-server   --host 127.0.0.1 --port 2022   --model /opt/whisper/models/ggml-base.bin   --threads 2 --convert
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

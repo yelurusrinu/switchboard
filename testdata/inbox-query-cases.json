@@ -1,0 +1,347 @@
+{
+  "now": "2026-09-29T00:00:00Z",
+  "items": {
+    "support": {
+      "source": "gmail",
+      "title": "Weekly BGV report",
+      "summary": "attached",
+      "sender": "Equal Support",
+      "folder": "Inbox",
+      "priority": "medium",
+      "read": false,
+      "sourceTime": "2026-09-28T10:00:00Z",
+      "fullContent": "--- d ---\nFrom: Equal Support <support@equal.in>\nTo: Me <me@equal.in>\n\nattached"
+    },
+    "client": {
+      "source": "gmail",
+      "title": "Fw: PAN Verification failed - RH374801",
+      "summary": "please check",
+      "sender": "Rajvi Ghiya",
+      "folder": "1. HDFC",
+      "priority": "high",
+      "read": true,
+      "sourceTime": "2026-09-20T10:00:00Z",
+      "fullContent": "--- d ---\nFrom: Rajvi Ghiya <rajvi@hdfc.bank.in>\nTo: Me <me@equal.in>, Equal Support <support@equal.in>\nCc: SUNIL <sunil@hdfc.bank.in>\n\nplease check"
+    },
+    "slack": {
+      "source": "slack",
+      "title": "deploy ok?",
+      "summary": "deploy ok?",
+      "sender": "Jay",
+      "channel": "#random",
+      "folder": "#random",
+      "priority": "medium",
+      "read": false,
+      "sourceTime": "2026-09-28T23:00:00Z",
+      "fullContent": "[28 Sep] Jay: deploy ok?",
+      "starred": true
+    },
+    "company": {
+      "source": "gmail",
+      "title": "Change of company name",
+      "summary": "updated",
+      "sender": "Hari",
+      "folder": "Inbox",
+      "priority": "medium",
+      "read": false,
+      "sourceTime": "2026-09-27T10:00:00Z",
+      "fullContent": "--- d ---\nFrom: Hari <hari@hdfc.bank.in>\nTo: Me <me@equal.in>\n\nplease update my company details"
+    },
+    "pan": {
+      "source": "gmail",
+      "title": "Wrong PAN number (RH1)",
+      "summary": "fix",
+      "sender": "Priya",
+      "folder": "Inbox",
+      "priority": "medium",
+      "read": false,
+      "sourceTime": "2026-09-27T11:00:00Z",
+      "fullContent": "--- d ---\nFrom: Priya <priya@hdfc.bank.in>\nTo: Me <me@equal.in>\n\nthe PAN-card scan is blurred"
+    }
+  },
+  "cases": [
+    {
+      "q": "from:support@equal.in",
+      "match": [
+        "support"
+      ]
+    },
+    {
+      "q": "to:support@equal.in",
+      "match": [
+        "client"
+      ]
+    },
+    {
+      "q": "cc:sunil",
+      "match": [
+        "client"
+      ]
+    },
+    {
+      "q": "-from:support@equal.in",
+      "match": [
+        "client",
+        "company",
+        "pan",
+        "slack"
+      ]
+    },
+    {
+      "q": "subject:\"PAN Verification\"",
+      "match": [
+        "client"
+      ]
+    },
+    {
+      "q": "in:hdfc",
+      "match": [
+        "client"
+      ]
+    },
+    {
+      "q": "label:\"1. HDFC\"",
+      "match": [
+        "client"
+      ]
+    },
+    {
+      "q": "in:#random",
+      "match": [
+        "slack"
+      ]
+    },
+    {
+      "q": "is:unread",
+      "match": [
+        "company",
+        "pan",
+        "slack",
+        "support"
+      ]
+    },
+    {
+      "q": "is:important",
+      "match": [
+        "client"
+      ]
+    },
+    {
+      "q": "is:starred",
+      "match": [
+        "slack"
+      ]
+    },
+    {
+      "q": "is:flagged",
+      "match": [
+        "slack"
+      ]
+    },
+    {
+      "q": "-is:starred",
+      "match": [
+        "client",
+        "company",
+        "pan",
+        "support"
+      ]
+    },
+    {
+      "q": "newer_than:2d",
+      "match": [
+        "company",
+        "pan",
+        "slack",
+        "support"
+      ]
+    },
+    {
+      "q": "older_than:1w",
+      "match": [
+        "client"
+      ]
+    },
+    {
+      "q": "from:rajvi RH374801",
+      "match": [
+        "client"
+      ]
+    },
+    {
+      "q": "deploy",
+      "match": [
+        "slack"
+      ]
+    },
+    {
+      "q": "support@equal.in",
+      "match": [
+        "support",
+        "client"
+      ]
+    },
+    {
+      "q": "http://x.com",
+      "match": []
+    },
+    {
+      "q": "domain:hdfc.bank.in",
+      "match": [
+        "client",
+        "company",
+        "pan"
+      ]
+    },
+    {
+      "q": "domain:bank.in",
+      "match": [
+        "client",
+        "company",
+        "pan"
+      ]
+    },
+    {
+      "q": "domain:hdfc.bank",
+      "match": []
+    },
+    {
+      "q": "domain:ank.in",
+      "match": []
+    },
+    {
+      "q": "domain:@equal.in",
+      "match": [
+        "support"
+      ]
+    },
+    {
+      "q": "domain:equal.in -from:support",
+      "match": []
+    },
+    {
+      "q": "body:attached",
+      "match": [
+        "support"
+      ]
+    },
+    {
+      "q": "body:please",
+      "match": [
+        "client",
+        "company"
+      ]
+    },
+    {
+      "q": "body:rajvi",
+      "match": []
+    },
+    {
+      "q": "body:\"deploy ok\"",
+      "match": [
+        "slack"
+      ]
+    },
+    {
+      "q": "domain:hdfc.bank.in body:please subject:PAN",
+      "match": [
+        "client",
+        "company"
+      ]
+    },
+    {
+      "q": "word:pan",
+      "match": [
+        "client",
+        "pan"
+      ]
+    },
+    {
+      "q": "word:PAN",
+      "match": [
+        "client",
+        "pan"
+      ]
+    },
+    {
+      "q": "subject:pan",
+      "match": [
+        "client",
+        "pan",
+        "company"
+      ]
+    },
+    {
+      "q": "word:company",
+      "match": [
+        "company"
+      ]
+    },
+    {
+      "q": "word:\"pan number\"",
+      "match": [
+        "pan"
+      ]
+    },
+    {
+      "q": "word:compan",
+      "match": []
+    },
+    {
+      "q": "word:card",
+      "match": [
+        "pan"
+      ]
+    },
+    {
+      "q": "word:blurred domain:hdfc.bank.in",
+      "match": [
+        "pan"
+      ]
+    },
+    {
+      "q": "-word:pan domain:hdfc.bank.in",
+      "match": [
+        "company"
+      ]
+    },
+    {
+      "q": "domain:hdfc.bank.in body:please word:PAN",
+      "match": [
+        "client"
+      ]
+    }
+  ],
+  "leaveOut": [
+    {
+      "rule": "support@equal.in",
+      "out": [
+        "support"
+      ]
+    },
+    {
+      "rule": "from:support@equal.in",
+      "out": [
+        "support"
+      ]
+    },
+    {
+      "rule": "#random",
+      "out": [
+        "slack"
+      ]
+    },
+    {
+      "rule": "subject:weekly",
+      "out": [
+        "support"
+      ]
+    },
+    {
+      "rule": "in:hdfc is:read",
+      "out": [
+        "client"
+      ]
+    }
+  ]
+}

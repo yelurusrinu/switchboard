@@ -1,0 +1,141 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+          cache-dependency-path: backend/go.sum
+
+      # The embed directive needs the directory to exist. CI does not build the
+      # web app for the backend job, so a placeholder keeps the package compiling.
+      - name: Ensure embed directory exists
+        run: mkdir -p backend/internal/web/dist && touch backend/internal/web/dist/.gitkeep
+
+      - name: Formatting
+        working-directory: backend
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "These files need gofmt:"; echo "$unformatted"; exit 1
+          fi
+
+      - name: Vet
+        working-directory: backend
+        run: go vet ./...
+
+      # No jcode in CI, which is exactly why the unit tests use a mock bridge.
+      - name: Tests with race detection
+        working-directory: backend
+        run: go test -race ./...
+
+      - name: Build
+        working-directory: backend
+        run: go build ./...
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: equal-work-manager
+
+      # The UI library, as a sibling. web/package.json consumes @equal-work/ui
+      # from ../../equal-work-ui-lib/packages/ui, so the two checkouts have to
+      # sit side by side here exactly as they do on a developer's machine.
+      #
+      # Needs UI_LIB_TOKEN: the automatic GITHUB_TOKEN is scoped to this
+      # repository alone and cannot read another private one, even in the same
+      # organisation. A fine-grained PAT with Contents: read on
+      # inifity-tech/equal-work-ui-lib is enough.
+      #
+      # continue-on-error, and only here: without the secret this step fails,
+      # and the point is to reach the next step, which explains that in one
+      # readable sentence rather than leaving a checkout error as the whole
+      # story. Every later step stays blocking.
+      - uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          repository: inifity-tech/equal-work-ui-lib
+          path: equal-work-ui-lib
+          token: ${{ secrets.UI_LIB_TOKEN }}
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      # Every step below is blocking. They were `continue-on-error: true` while
+      # @equal-work/ui was a private local link that CI could not resolve, which
+      # meant a green tick proved nothing: the job passed with a broken install,
+      # a failing typecheck and unrun tests. A check that cannot fail is worse
+      # than no check, because it is believed.
+      # --frozen-lockfile: CI installs what the lockfile says and fails if it
+      # has drifted, rather than quietly resolving something else and testing a
+      # dependency tree no developer has.
+      #
+      # This step is the one that will break first if @equal-work/ui is still
+      # published as a local link when this lands. That is the correct failure:
+      # it is exactly what a stranger cloning the repository hits.
+      #
+      # It landed, and this job is red for exactly that reason. pnpm writes the
+      # symlink whether or not its target exists and says nothing, so Install
+      # passes and Typecheck fails with a hundred TS2307s that point at the
+      # source files rather than at the missing checkout. The check below names
+      # the real cause first.
+      #
+      # The sibling checkout above is what makes it resolvable; see ADR 009.
+      # All it needs now is the UI_LIB_TOKEN secret, and until that exists the
+      # job stays red rather than green-by-continue-on-error, because a green
+      # tick that proves nothing is worse than an honest failure.
+
+      # The link resolves to the library's dist/, which only exists once the
+      # library has been built. Skipped without a hard failure when the
+      # checkout above did not happen, so the check below is what reports it.
+      - name: Build the UI library
+        if: hashFiles('equal-work-ui-lib/packages/ui/package.json') != ''
+        working-directory: equal-work-ui-lib
+        run: pnpm install --frozen-lockfile && pnpm --filter @equal-work/ui build
+
+      # Install first, then check. The check inspects node_modules, which does
+      # not exist until pnpm has run, so checking beforehand fails even when
+      # the sibling checkout worked -- proved by running the whole sequence in
+      # a scratch clone of both repositories.
+      #
+      # continue-on-error on the install so the check below is reached: pnpm
+      # writes a dangling symlink and says nothing, so install usually
+      # succeeds anyway, but a genuine install failure should not hide the
+      # explanation either.
+      - name: Install
+        continue-on-error: true
+        working-directory: equal-work-manager/web
+        run: pnpm install --frozen-lockfile
+
+      - name: Explain a missing UI library before pnpm buries it
+        working-directory: equal-work-manager/web
+        run: node scripts/check-ui-library.mjs
+
+      - name: Typecheck
+        working-directory: equal-work-manager/web
+        run: pnpm typecheck
+
+      # These render components in jsdom, so they catch what typechecking cannot.
+      - name: Tests
+        working-directory: equal-work-manager/web
+        run: pnpm test
+
+      - name: Build
+        working-directory: equal-work-manager/web
+        run: pnpm build

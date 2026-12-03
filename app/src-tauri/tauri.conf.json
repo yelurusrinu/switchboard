@@ -1,0 +1,38 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Work Manager",
+  "version": "0.1.0",
+  "identifier": "work.equal.manager",
+  "build": {
+    "frontendDist": "../../web/dist-app",
+    "devUrl": "http://127.0.0.1:5173",
+    "beforeDevCommand": "pnpm --dir ../../web dev"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Work Manager",
+        "width": 1400,
+        "height": 900,
+        "minWidth": 380,
+        "minHeight": 500,
+        "resizable": true,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app", "dmg"],
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.icns"],
+    "category": "DeveloperTool",
+    "copyright": "Copyright \u00a9 2026 Bhargava Chinthoju. All rights reserved. Free to use.",
+    "shortDescription": "Manage many jcode agent sessions at once",
+    "macOS": {
+      "minimumSystemVersion": "10.15"
+    }
+  }
+}
