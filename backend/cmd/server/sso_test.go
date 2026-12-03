@@ -178,3 +178,84 @@ func TestSSOFromEnvReadsSettings(t *testing.T) {
 		t.Fatalf("identity provider = %q, want Google by default", config.IdentityProvider)
 	}
 }
+
+func clearGoogleEnv(t *testing.T) {
+	for _, key := range []string{"SWITCHBOARD_GOOGLE_CLIENT_ID", "SWITCHBOARD_GOOGLE_CLIENT_SECRET", "SWITCHBOARD_PUBLIC_URL",
+		"SWITCHBOARD_ALLOWED_EMAILS", "SWITCHBOARD_ALLOWED_DOMAINS", "SWITCHBOARD_DATABASE_URL"} {
+		t.Setenv(key, "")
+	}
+}
+
+func TestSSOFromEnvGoogle(t *testing.T) {
+	clearGoogleEnv(t)
+	t.Setenv("JCM_SSO_DOMAIN", "pool.auth.example")
+	t.Setenv("SWITCHBOARD_GOOGLE_CLIENT_ID", "cid.apps.googleusercontent.com")
+	t.Setenv("SWITCHBOARD_GOOGLE_CLIENT_SECRET", "placeholder")
+	t.Setenv("SWITCHBOARD_PUBLIC_URL", "https://34-1-2-3.sslip.io/")
+	t.Setenv("SWITCHBOARD_ALLOWED_EMAILS", "A@Example.com, b@example.com")
+	t.Setenv("SWITCHBOARD_ALLOWED_DOMAINS", " @Equal.in ")
+
+	config := ssoFromEnv()
+	if config.ProviderName() != "google" || config.Domain != "" || config.IdentityProvider != "" {
+		t.Fatalf("config = %+v", config)
+	}
+	if config.RedirectURL != "https://34-1-2-3.sslip.io/api/v1/auth/sso/callback" {
+		t.Fatalf("redirect = %q", config.RedirectURL)
+	}
+	if strings.Join(config.AllowedEmails, ",") != "a@example.com,b@example.com" ||
+		strings.Join(config.AllowedDomains, ",") != "equal.in" || config.AllowlistDB {
+		t.Fatalf("allowlist = %v %v %v", config.AllowedEmails, config.AllowedDomains, config.AllowlistDB)
+	}
+	if err := checkSSOConfig(config, "127.0.0.1:7777", false); err != nil {
+		t.Fatalf("valid google config refused: %v", err)
+	}
+}
+
+func TestCheckSSOConfigGoogle(t *testing.T) {
+	base := func() api.SSOConfig {
+		clearGoogleEnv(t)
+		t.Setenv("SWITCHBOARD_GOOGLE_CLIENT_ID", "cid")
+		t.Setenv("SWITCHBOARD_GOOGLE_CLIENT_SECRET", "placeholder")
+		t.Setenv("SWITCHBOARD_PUBLIC_URL", "https://example.com")
+		t.Setenv("SWITCHBOARD_DATABASE_URL", "postgres://placeholder")
+		return ssoFromEnv()
+	}
+	cases := []struct {
+		name    string
+		mutate  func(*api.SSOConfig)
+		wantErr string
+	}{
+		{name: "valid with only a database allowlist"},
+		{name: "loopback http", mutate: func(c *api.SSOConfig) { c.PublicURL = "http://127.0.0.1:7777" }},
+		{name: "localhost http", mutate: func(c *api.SSOConfig) { c.PublicURL = "http://localhost:7777" }},
+		{name: "ipv6 loopback http", mutate: func(c *api.SSOConfig) { c.PublicURL = "http://[::1]:7777" }},
+		{name: "public http", mutate: func(c *api.SSOConfig) { c.PublicURL = "http://34-1-2-3.sslip.io" }, wantErr: "must be https://"},
+		{name: "loopback lookalike", mutate: func(c *api.SSOConfig) { c.PublicURL = "http://127.0.0.1.evil.com" }, wantErr: "must be https://"},
+		{name: "no scheme", mutate: func(c *api.SSOConfig) { c.PublicURL = "example.com" }, wantErr: "SWITCHBOARD_PUBLIC_URL"},
+		{name: "userinfo", mutate: func(c *api.SSOConfig) { c.PublicURL = "https://a@example.com" }, wantErr: "bare origin"},
+		{name: "no public url", mutate: func(c *api.SSOConfig) { c.PublicURL = "" }, wantErr: "SWITCHBOARD_PUBLIC_URL is required"},
+		{name: "no secret", mutate: func(c *api.SSOConfig) { c.ClientSecret = "" }, wantErr: "SWITCHBOARD_GOOGLE_CLIENT_SECRET"},
+		{name: "no allowlist at all", mutate: func(c *api.SSOConfig) { c.AllowlistDB = false }, wantErr: "nobody could sign in"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			config := base()
+			if tc.mutate != nil {
+				tc.mutate(&config)
+			}
+			err := checkSSOConfig(config, "0.0.0.0:7777", false)
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("refused: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("err = %v, want %q", err, tc.wantErr)
+			}
+		})
+	}
+	if err := checkSSOConfig(base(), "127.0.0.1:7777", true); err == nil {
+		t.Fatal("local trust with google was accepted")
+	}
+}

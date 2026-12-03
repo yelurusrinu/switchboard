@@ -31,12 +31,31 @@ import (
 // that they are not authorised: which of these failed is information about the
 // allowlist, and the person being refused is the one who should not have it.
 func EmailAllowed(email string, verified bool, domains []string) (bool, string) {
+	address, reason := VerifiedAddress(email, verified)
+	if address == "" {
+		return false, reason
+	}
+	if len(domains) == 0 {
+		// An empty allowlist means "nobody", never "everybody". A missing
+		// setting must not be the thing that opens the door; main.go refuses
+		// to start remotely without one, and this is the second line.
+		return false, "no email domains are allowed by this Manager"
+	}
+	if DomainAllowed(address, domains) {
+		return true, ""
+	}
+	return false, fmt.Sprintf("%q is not an allowed domain", address[strings.IndexByte(address, '@')+1:])
+}
+
+// VerifiedAddress returns the lowercased address when the provider verified it
+// and it is a single well-formed address; otherwise "" and the reason.
+func VerifiedAddress(email string, verified bool) (string, string) {
 	address := strings.ToLower(strings.TrimSpace(email))
 	if address == "" {
-		return false, "the identity provider returned no email address"
+		return "", "the identity provider returned no email address"
 	}
 	if !verified {
-		return false, "the identity provider did not verify that address"
+		return "", "the identity provider did not verify that address"
 	}
 
 	// Exactly one "@", and something on both sides. "a@b@equal.in" splits to a
@@ -44,17 +63,14 @@ func EmailAllowed(email string, verified bool, domains []string) (bool, string) 
 	// compares suffixes would then read the tail and admit it.
 	at := strings.IndexByte(address, '@')
 	if at <= 0 || at != strings.LastIndexByte(address, '@') || at == len(address)-1 {
-		return false, "that is not a single well-formed email address"
+		return "", "that is not a single well-formed email address"
 	}
-	domain := address[at+1:]
+	return address, ""
+}
 
-	if len(domains) == 0 {
-		// An empty allowlist means "nobody", never "everybody". A missing
-		// setting must not be the thing that opens the door; main.go refuses
-		// to start remotely without one, and this is the second line.
-		return false, "no email domains are allowed by this Manager"
-	}
-
+// DomainAllowed reports whether an address from VerifiedAddress is in one of the domains.
+func DomainAllowed(address string, domains []string) bool {
+	domain := address[strings.IndexByte(address, '@')+1:]
 	for _, allowed := range domains {
 		candidate := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(allowed, "@")))
 		if candidate == "" {
@@ -64,8 +80,8 @@ func EmailAllowed(email string, verified bool, domains []string) (bool, string) 
 		// "equal.in" also accepts "notequal.in" and "equal.in.attacker.com",
 		// which is the classic way an allowlist like this leaks.
 		if domain == candidate {
-			return true, ""
+			return true
 		}
 	}
-	return false, fmt.Sprintf("%q is not an allowed domain", domain)
+	return false
 }

@@ -279,7 +279,7 @@ describe('first launch', () => {
 
     renderApp();
 
-    expect(await screen.findByRole('link', { name: /continue with google/i })).toBeTruthy();
+    expect(await screen.findByRole('link', { name: /sign in with google/i })).toBeTruthy();
     // The whole of the old screen, asserted as absent rather than assumed:
     // these are what a reviewer would look for to check the form really went.
     expect(screen.queryByLabelText('Password')).toBeNull();
@@ -303,7 +303,7 @@ describe('first launch', () => {
 
     renderApp();
 
-    const link = await screen.findByRole('link', { name: /continue with google/i });
+    const link = await screen.findByRole('link', { name: /sign in with google/i });
     const href = link.getAttribute('href') ?? '';
     expect(href.startsWith('/api/v1/auth/sso/start')).toBe(true);
     // Where to come back to survives the round trip, so a deep link still
@@ -326,7 +326,7 @@ describe('first launch', () => {
 
     renderApp();
 
-    expect(await screen.findByText(/use your equal account/i)).toBeTruthy();
+    expect(await screen.findByText(/only approved google accounts/i)).toBeTruthy();
   });
 
   /**
@@ -391,8 +391,8 @@ describe('first launch', () => {
 
     renderApp();
 
-    expect(await screen.findByText(/no sign-in provider configured/i)).toBeTruthy();
-    expect(screen.queryByRole('link', { name: /continue with google/i })).toBeNull();
+    expect(await screen.findByText(/sign-in is not configured/i)).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /sign in with google/i })).toBeNull();
   });
 
   /**

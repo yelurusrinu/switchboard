@@ -27,6 +27,7 @@ import (
 
 	"github.com/bhargava/equal-work-manager/backend/internal/api"
 	"github.com/bhargava/equal-work-manager/backend/internal/appversion"
+	"github.com/bhargava/equal-work-manager/backend/internal/authdb"
 	"github.com/bhargava/equal-work-manager/backend/internal/events"
 	"github.com/bhargava/equal-work-manager/backend/internal/harness"
 	"github.com/bhargava/equal-work-manager/backend/internal/inbox"
@@ -184,9 +185,26 @@ func run(log *slog.Logger, addr, dbPath, socketPath, binary, extraOrigins string
 	}
 	if sso.Enabled() {
 		log.Info("sign-in is Google only",
+			"provider", sso.ProviderName(),
 			"issuer", sso.Issuer,
 			"allowedDomains", strings.Join(sso.AllowedDomains, ","),
+			"allowedEmails", len(sso.AllowedEmails),
+			"allowlistDatabase", sso.AllowlistDB,
 			"callback", sso.RedirectURL)
+	}
+	var signIns *authdb.DB
+	if sso.Enabled() && sso.AllowlistDB {
+		db, err := authdb.Open(os.Getenv("SWITCHBOARD_DATABASE_URL"), sso.AllowedEmails)
+		if err != nil {
+			return err
+		}
+		defer db.Close()
+		signIns = db
+		go func() {
+			if err := db.Init(context.Background()); err != nil {
+				log.Warn("sign-in database is not reachable; sign-ins fail closed until it is", "error", err)
+			}
+		}()
 	}
 	if err := os.MkdirAll(filepath.Dir(dbPath), 0o700); err != nil {
 		return fmt.Errorf("create data directory: %w", err)
@@ -323,6 +341,9 @@ func run(log *slog.Logger, addr, dbPath, socketPath, binary, extraOrigins string
 		// decision, not a request.
 		LocalTrust: localTrust,
 		SSO:        sso,
+	}
+	if signIns != nil {
+		apiServer.SignIns = signIns
 	}
 	if useTLS {
 		apiServer.AllowedOrigins = withHTTPS(apiServer.AllowedOrigins)

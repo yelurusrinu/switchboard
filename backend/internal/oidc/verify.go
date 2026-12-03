@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"math/big"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -56,7 +57,7 @@ type Claims struct {
 
 // Verifier checks ID tokens against one pool's published keys.
 type Verifier struct {
-	issuer   string
+	issuers  []string
 	clientID string
 	jwksURL  string
 
@@ -90,10 +91,15 @@ const clockSkew = 2 * time.Minute
 // NewVerifier builds a verifier for one Cognito user pool and app client.
 func NewVerifier(issuer, clientID string) *Verifier {
 	issuer = strings.TrimSuffix(strings.TrimSpace(issuer), "/")
+	return NewVerifierFor([]string{issuer}, issuer+"/.well-known/jwks.json", clientID)
+}
+
+// NewVerifierFor builds a verifier whose keys are not at the issuer's well-known path, as with Google.
+func NewVerifierFor(issuers []string, jwksURL, clientID string) *Verifier {
 	return &Verifier{
-		issuer:   issuer,
+		issuers:  issuers,
 		clientID: clientID,
-		jwksURL:  issuer + "/.well-known/jwks.json",
+		jwksURL:  jwksURL,
 		client:   &http.Client{Timeout: 10 * time.Second},
 		now:      time.Now,
 		keys:     map[string]*rsa.PublicKey{},
@@ -173,8 +179,8 @@ func (v *Verifier) Verify(ctx context.Context, token, nonce string) (*Claims, er
 		return nil, fmt.Errorf("%w: payload is not JSON", ErrInvalidToken)
 	}
 
-	if payload.Iss != v.issuer {
-		return nil, fmt.Errorf("%w: issued by %q, not %q", ErrInvalidToken, payload.Iss, v.issuer)
+	if !slices.Contains(v.issuers, payload.Iss) {
+		return nil, fmt.Errorf("%w: issued by %q, not %q", ErrInvalidToken, payload.Iss, v.issuers)
 	}
 	if !audienceContains(payload.Aud, v.clientID) {
 		return nil, fmt.Errorf("%w: not issued for this client", ErrInvalidToken)

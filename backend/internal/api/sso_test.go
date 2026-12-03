@@ -179,7 +179,9 @@ func startSignIn(t *testing.T, handler http.Handler, idp *fakeIdP, returnTo stri
 func callback(handler http.Handler, state, code string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
 	target := "/api/v1/auth/sso/callback?state=" + url.QueryEscape(state) + "&code=" + url.QueryEscape(code)
-	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
+	req := httptest.NewRequest(http.MethodGet, target, nil)
+	req.AddCookie(&http.Cookie{Name: ssoStateCookie, Value: stateDigest(state)})
+	handler.ServeHTTP(rec, req)
 	return rec
 }
 

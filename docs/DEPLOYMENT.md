@@ -26,107 +26,59 @@ unauthenticated Manager. Confirmed: on `0.0.0.0` the bootstrap endpoint reports
 `localTrust: false`, and both `/api/v1/sessions` and the `/ws` event socket
 answer 401 without a token.
 
-## 1a. Signing in is Google only
+## 1a. Signing in
 
-There is no local account, no password, and no way to enrol yourself. Identity
-comes from the company's internal Cognito pool, the same one the console app
-uses, which federates to Google. Who may enter is decided by the email domain
-on a verified token.
+Sign-in is Google, directly, with the deployment's own OAuth client. There is no
+local account and no password. Identity is a verified Google email; who may
+enter is decided by an allowlist.
 
-Six variables, all from the environment and never from flags. A flag value is
-visible to every user on the box through `ps`, and one of these is a client
-secret:
+Settings come from the environment, never from flags: a flag value is visible to
+every user on the box through `ps`, and two of these are secrets.
 
 ```bash
-export JCM_SSO_ISSUER=https://cognito-idp.ap-south-1.amazonaws.com/ap-south-1_vb4tpXWRg
-export JCM_SSO_DOMAIN=equal-work-manager.auth.ap-south-1.amazoncognito.com
-export JCM_SSO_CLIENT_ID=...
-export JCM_SSO_CLIENT_SECRET=...
-export JCM_SSO_REDIRECT_URL=https://manager.dev.equal.in/api/v1/auth/sso/callback
-export JCM_SSO_ALLOWED_DOMAINS=equal.in
+export SWITCHBOARD_GOOGLE_CLIENT_ID=...
+export SWITCHBOARD_GOOGLE_CLIENT_SECRET=...
+export SWITCHBOARD_PUBLIC_URL=https://34-1-2-3.sslip.io
+export SWITCHBOARD_ALLOWED_EMAILS=you@example.com,friend@example.com
+export SWITCHBOARD_ALLOWED_DOMAINS=example.com          # optional
+export SWITCHBOARD_DATABASE_URL=postgres://user:pw@host:5432/switchboard?sslmode=require
 ```
 
-`JCM_SSO_DOMAIN` is not the issuer. The issuer identifies the pool and hosts
-the signing keys; the domain is the hosted UI, where the authorize and token
-endpoints live. Using one for the other fails at the redirect, which is a
-confusing place to discover it.
+`SWITCHBOARD_PUBLIC_URL` plus `/api/v1/auth/sso/callback` is the redirect URI.
+It is exact-matched by Google, must be registered on the OAuth client, and is
+deliberately not assembled from request headers, because those are set by
+whoever is calling. It must be `https://` unless it is localhost: sign-in
+returns a bearer token through it.
 
-`JCM_SSO_REDIRECT_URL` is exact-matched by Cognito and must also be registered
-on the app client. It is deliberately not assembled from request headers,
-because those are set by whoever is calling.
+Who may sign in: an email in the `allowed_emails` table, or an email whose
+domain is in `SWITCHBOARD_ALLOWED_DOMAINS`. `SWITCHBOARD_ALLOWED_EMAILS` seeds
+the table at start. Only a verified email claim counts. Every attempt, allowed
+or not, is written to `sign_in_events`, and each person to `accounts`.
 
-The Manager refuses to start on four configurations that look fine:
+`SWITCHBOARD_DATABASE_URL` points at Postgres, which holds only the allowlist
+and the sign-in record; everything else stays in SQLite. If it is empty, the
+allowlist comes from the environment alone and nothing is recorded. If it is
+set but Postgres is down, sign-in fails closed with a clear message while the
+rest of the app keeps working.
 
-```
-0.0.0.0:7777 is reachable from the network but no identity provider is configured
-JCM_SSO_ALLOWED_DOMAINS is empty; without it any Google account could sign in
-JCM_SSO_REDIRECT_URL is "http://...": sign-in returns a bearer token through
-  this URL, so it must be https:// unless it is localhost
--local-trust and an identity provider are both configured
-```
+Google OAuth client: in the Google Cloud console, Google Auth Platform, create
+a Web application client. Add the redirect URI above. With an External
+audience in Testing, add each allowed person as a test user. The client secret
+is not written down in this repository.
 
-The empty allowlist is the one worth dwelling on. Cognito's Google provider
-will authenticate anyone with a Google account, because that is what Google is.
-Signing in proves identity, not employment; the domain allowlist is the whole
-of "internal". A Manager that started without one would be open to the world
-while looking correctly configured.
+In Google mode the server refuses to start if `SWITCHBOARD_ALLOWED_EMAILS`,
+`SWITCHBOARD_ALLOWED_DOMAINS` and `SWITCHBOARD_DATABASE_URL` are all empty (no
+one could ever sign in), or if `SWITCHBOARD_PUBLIC_URL` is not `https://`. The
+bootstrap response reports the provider in the `ssoProvider` field, which the
+web reads to label the button "Sign in with Google". Behind a proxy, the
+sign-in log takes the client address from `X-Real-IP` on loopback, so the proxy
+must set it (Caddy: `header_up X-Real-IP {remote_host}`).
 
-### A dedicated pool and a dedicated Google app
+The GCP deployment in `deploy/gcp/` creates all of this and keeps the three
+secrets in Secret Manager; see its README.
 
-Work Manager has its own Cognito user pool and its own Google OAuth client,
-separate from the console app's. They authenticate the same people through the
-same directory, and share no credentials: a mistake in this tool cannot reach
-the console's identity, and either client can be revoked without touching the
-other.
-
-Already provisioned and in use by manager.dev.equal.in:
-
-    AWS account   125394749138 (prod), ap-south-1
-    User pool     equal-work-manager    ap-south-1_vb4tpXWRg
-    Hosted UI     equal-work-manager.auth.ap-south-1.amazoncognito.com
-    App client    work-manager          7sekk7bar6niq764nf8vb4n5b6
-    GCP project   equal-work-manager
-    Google client 238400738765-...apps.googleusercontent.com
-
-The client secrets are not written down here or anywhere in this repository.
-The Cognito one can be read back with `describe-user-pool-client`; the Google
-one cannot, and would have to be reset in the Google console if lost.
-
-The pool is created with `AllowAdminCreateUserOnly`, so nobody can register
-with Cognito directly. Every account arrives through Google.
-
-**The Google OAuth client is a console step.** There is no API for creating
-one, which is why `scripts/setup-sso.sh` starts after it rather than with it.
-At <https://console.cloud.google.com/apis/credentials>, create an OAuth client
-ID of type Web application with:
-
-    Authorized JavaScript origin
-      https://equal-work-manager.auth.ap-south-1.amazoncognito.com
-
-    Authorized redirect URI
-      https://equal-work-manager.auth.ap-south-1.amazoncognito.com/oauth2/idpresponse
-
-That redirect is **Cognito's** callback, not the Manager's. Google talks to
-Cognito, and Cognito talks to the Manager; pointing it at the Manager is the
-usual way to end up staring at `redirect_uri_mismatch`.
-
-Set the consent screen to Internal if asked. That is defence in depth rather
-than the control: the Manager checks the domain itself, on a verified email
-claim, and would refuse an outside account even if Google offered one.
-
-Then the rest is scripted:
-
-```bash
-GOOGLE_CLIENT_ID=... GOOGLE_CLIENT_SECRET=... scripts/setup-sso.sh
-```
-
-It creates the Google identity provider on the pool and an app client wired to
-it, then prints the six `JCM_SSO_*` variables. Re-running updates rather than
-duplicating, because the failure mode of a half-finished identity setup is a
-second app client indistinguishable from the first.
-
-The order is forced: the Google client's redirect URI is the Cognito domain, so
-the pool and its hosted UI have to exist first. They already do.
+The earlier Cognito settings (`JCM_SSO_*`) still work when the Google variables
+are unset.
 
 ### None of this is in the native app
 

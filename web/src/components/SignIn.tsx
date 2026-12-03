@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Button, EmptyState, Spinner, UIcon } from '@equal-work/ui';
+import { Button, EmptyState, Spinner } from '@equal-work/ui';
 import { useQuery } from '@tanstack/react-query';
 import { api, tokenStore } from '../lib/api';
 import { retryDelayWhileServerStarts, retryWhileServerStarts } from '../lib/serverWait';
@@ -14,29 +14,8 @@ import loginBackdrop from '../assets/login-bg.webp';
 const backdropStyle = { backgroundImage: `url(${loginBackdrop})` };
 
 /**
- * Sign in with Google.
- *
- * This screen used to hold an email and password form with a "create account"
- * tab beside it. That is gone. The Manager no longer keeps credentials of its
- * own: identity comes from the company's Cognito pool through Google, and who
- * may enter is decided by the email domain on a verified token rather than by
- * whoever reaches the port first.
- *
- * What that removes is worth naming, because it is most of the reason:
- *
- *   a second password to choose, store and rotate
- *   a "sign-ups are open" setting that was one wrong click from a public
- *   instance anyone could enrol themselves into
- *   a first-account race, where the first person to load the page on a fresh
- *   deployment became its administrator
- *   password resets, lockout counters and their support burden
- *
- * The button is a link, not a fetch. The provider answers with its own HTML
- * page on its own origin and sets its own cookies, neither of which is
- * possible from XHR, so this is a full-page navigation out and back.
- *
- * The backdrop and the story panel are unchanged: the question "what am I
- * signing into" is the same question regardless of how the answer is proved.
+ * Sign in with Google. The button is an anchor: the provider answers with its
+ * own page on its own origin, so this has to be a full-page navigation.
  */
 
 // What the story panel says about the product, kept as data rather than
@@ -47,6 +26,17 @@ const storyPoints = [
   'Open one, send a prompt, watch it stream — no terminal per session.',
   'jcode, Claude Code and Codex, side by side in one place.',
 ];
+
+function GoogleMark() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+    </svg>
+  );
+}
 
 /**
  * Read the token the callback left in the URL fragment, and take it out of the
@@ -101,6 +91,12 @@ export function SignIn({ onReady }: { onReady: () => void }) {
   // effect of rendering, which React may do more than once.
   const [error] = useState(consumeSSOError);
   const [signingIn, setSigningIn] = useState(false);
+
+  useEffect(() => {
+    const reset = (e: PageTransitionEvent) => e.persisted && setSigningIn(false);
+    window.addEventListener('pageshow', reset);
+    return () => window.removeEventListener('pageshow', reset);
+  }, []);
 
   /**
    * A token in the fragment means we have just come back from the provider.
@@ -186,8 +182,7 @@ export function SignIn({ onReady }: { onReady: () => void }) {
             Switchboard
           </h1>
           <p className="mt-2 text-sm text-fg-muted md:text-base">
-            A web control center for the coding agent sessions running on your
-            machine.
+            Speak to your whole organisation.
           </p>
 
           {/* The three-bullet version, shown from `md` up where there is room
@@ -219,58 +214,44 @@ export function SignIn({ onReady }: { onReady: () => void }) {
                 a small screen, the strap line right above this card), so the
                 card itself only needs the small label that ties the two
                 together for whoever scrolled straight past it. */}
-            <p className="text-[11px] font-medium uppercase tracking-wide text-fg-subtle">
-              Switchboard
+            <p className="text-xs font-medium uppercase tracking-wide text-fg-muted">
+              Switchboard — speak to your whole organisation
             </p>
             <h2 className="text-lg font-semibold text-fg">Sign in to continue</h2>
           </div>
 
           {ssoConfigured ? (
             <>
-              {/*
-                An anchor, not a button with an onClick.
-
-                The provider serves its own HTML page on its own origin and
-                sets its own cookies, so this has to be a real navigation. As
-                an anchor it also behaves like one: middle-click, right-click,
-                and the status bar all work, and it survives JavaScript failing
-                to load, which a button does not.
-
-                `setSigningIn` only changes the label. The page is leaving.
-              */}
               <a
                 href={api.ssoStartUrl()}
-                onClick={() => setSigningIn(true)}
-                className="btn-elevated-primary flex w-full items-center justify-center gap-2 rounded-md bg-brand-500 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-brand-600 active:bg-brand-700"
+                aria-disabled={signingIn || undefined}
+                onClick={(e) => {
+                  if (signingIn) e.preventDefault();
+                  else setSigningIn(true);
+                }}
+                className={`flex w-full items-center justify-center gap-3 rounded-md border border-fg-muted/60 bg-bg px-4 py-2.5 text-sm font-medium text-fg transition-colors hover:bg-bg-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 ${
+                  signingIn ? 'pointer-events-none opacity-70' : ''
+                }`}
               >
-                <UIcon name="solar:login-3-bold-duotone" size={18} aria-hidden />
-                {signingIn ? 'Redirecting…' : 'Continue with Google'}
+                {signingIn ? <Spinner size="sm" label="Redirecting to Google" /> : <GoogleMark />}
+                {signingIn ? 'Redirecting…' : 'Sign in with Google'}
               </a>
 
-              {/*
-                Say who may sign in, before the attempt rather than after.
-
-                Someone with a personal Google account will otherwise complete
-                the whole round trip, be refused, and have no way to tell
-                whether they used the wrong account or the tool is broken.
-              */}
               <p className="text-xs text-fg-muted">
-                Use your Equal account. Sign-in is handled by the company
-                directory, so there is no separate password for this tool.
+                Only approved Google accounts can sign in. There is no separate
+                password for Switchboard.
               </p>
             </>
           ) : (
-            // No provider configured. Better to say so than to offer a button
-            // that redirects into nothing.
-            <p className="text-xs text-fg-muted">
-              This Manager has no sign-in provider configured. Run it on
-              localhost for local use, or set the identity provider environment
-              variables to serve it on a network. See docs/DEPLOYMENT.md.
+            <p className="text-xs text-fg-muted" data-testid="signin-not-configured">
+              Sign-in is not configured on this server. Set the Google sign-in
+              environment variables, or run Switchboard on localhost. See
+              docs/DEPLOYMENT.md.
             </p>
           )}
 
           {error && (
-            <p className="text-xs text-danger" role="alert">
+            <p className="rounded-md border border-danger/40 px-3 py-2 text-sm text-danger" role="alert">
               {error}
             </p>
           )}

@@ -14,12 +14,19 @@ import (
 	"time"
 
 	"github.com/bhargava/equal-work-manager/backend/internal/appversion"
+	"github.com/bhargava/equal-work-manager/backend/internal/dispatchhome"
 	"github.com/bhargava/equal-work-manager/backend/internal/harness"
 	"github.com/bhargava/equal-work-manager/backend/internal/sandbox"
-	"github.com/bhargava/equal-work-manager/backend/internal/dispatchhome"
 	"github.com/bhargava/equal-work-manager/backend/internal/sessions"
 	"github.com/bhargava/equal-work-manager/backend/internal/store"
 )
+
+// handleHealthz is the plain liveness probe Caddy and uptime checks hit; it touches nothing.
+func handleHealthz(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write([]byte("ok"))
+}
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	s.writeJSON(w, http.StatusOK, map[string]any{
@@ -49,8 +56,10 @@ func (s *Server) handleBootstrap(w http.ResponseWriter, r *http.Request) {
 		 * Manager without one (the desktop app, a dev server) shows no
 		 * sign-in screen rather than a button that cannot work.
 		 */
-		"sso":     s.SSO.Enabled(),
-		"version": s.Version,
+		"sso": s.SSO.Enabled(),
+		// "google" | "cognito" | "": picks the sign-in button's label in web/src/components/SignIn.tsx.
+		"ssoProvider": s.SSO.ProviderName(),
+		"version":     s.Version,
 		/**
 		 * Whether this Manager wants a password at all.
 		 *

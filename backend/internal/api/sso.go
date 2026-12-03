@@ -6,16 +6,19 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/bhargava/equal-work-manager/backend/internal/authdb"
 	"github.com/bhargava/equal-work-manager/backend/internal/oidc"
 	"github.com/bhargava/equal-work-manager/backend/internal/sessions"
 	"github.com/bhargava/equal-work-manager/backend/internal/store"
@@ -75,11 +78,54 @@ type SSOConfig struct {
 	// IdentityProvider pre-selects the federated provider so the hosted UI does
 	// not ask which one. "Google" skips a click that has only one answer.
 	IdentityProvider string
+
+	Provider      string
+	AuthorizeURL  string
+	TokenURL      string
+	JWKSURL       string
+	PublicURL     string
+	AllowedEmails []string
+	AllowlistDB   bool
+}
+
+const ProviderGoogle = "google"
+
+// SignInStore is the Postgres allowlist and sign-in record (authdb.DB). Nil means env lists only.
+type SignInStore interface {
+	IsAllowed(ctx context.Context, email string) (bool, error)
+	RecordSignIn(ctx context.Context, event authdb.SignInEvent) error
 }
 
 // Enabled reports whether this Manager signs people in through a provider.
 func (c SSOConfig) Enabled() bool {
-	return c.Issuer != "" && c.ClientID != "" && c.Domain != ""
+	return c.Issuer != "" && c.ClientID != "" &&
+		(c.Domain != "" || (c.AuthorizeURL != "" && c.TokenURL != ""))
+}
+
+// ProviderName is what the bootstrap reports: "google", "cognito", or "" when SSO is off.
+func (c SSOConfig) ProviderName() string {
+	switch {
+	case !c.Enabled():
+		return ""
+	case c.Provider != "":
+		return c.Provider
+	default:
+		return "cognito"
+	}
+}
+
+func (c SSOConfig) authorizeEndpoint() string {
+	if c.AuthorizeURL != "" {
+		return c.AuthorizeURL
+	}
+	return fmt.Sprintf("https://%s/oauth2/authorize", c.Domain)
+}
+
+func (c SSOConfig) tokenEndpoint() string {
+	if c.TokenURL != "" {
+		return c.TokenURL
+	}
+	return fmt.Sprintf("https://%s/oauth2/token", c.Domain)
 }
 
 /**
@@ -215,8 +261,8 @@ func (s *Server) startSSO(w http.ResponseWriter, r *http.Request, returnTo, hub 
 		query.Set("identity_provider", s.SSO.IdentityProvider)
 	}
 
-	http.Redirect(w, r, fmt.Sprintf("https://%s/oauth2/authorize?%s",
-		s.SSO.Domain, query.Encode()), http.StatusFound)
+	s.setSSOStateCookie(w, stateDigest(state), int(ssoFlowTTL/time.Second))
+	http.Redirect(w, r, s.SSO.authorizeEndpoint()+"?"+query.Encode(), http.StatusFound)
 }
 
 /**
@@ -234,7 +280,35 @@ func safeReturnTo(candidate string) string {
 	if strings.Contains(candidate, "\\") {
 		return "/"
 	}
+	for i := 0; i < len(candidate); i++ {
+		if candidate[i] < 0x20 || candidate[i] == 0x7f {
+			return "/"
+		}
+	}
+	if parsed, err := url.Parse(candidate); err != nil || parsed.Scheme != "" || parsed.Host != "" {
+		return "/"
+	}
 	return candidate
+}
+
+const ssoStateCookie = "sso_state"
+
+func stateDigest(state string) string {
+	sum := sha256.Sum256([]byte(state))
+	return hex.EncodeToString(sum[:])
+}
+
+func (s *Server) setSSOStateCookie(w http.ResponseWriter, value string, maxAge int) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     ssoStateCookie,
+		Value:    value,
+		Path:     "/api/v1/auth/sso",
+		MaxAge:   maxAge,
+		HttpOnly: true,
+		Secure:   strings.HasPrefix(s.SSO.RedirectURL, "https://"),
+		// Lax, not Strict: the callback is a top-level navigation from the provider's site.
+		SameSite: http.SameSiteLaxMode,
+	})
 }
 
 /**
@@ -268,6 +342,16 @@ func (s *Server) handleSSOCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Binds the callback to the browser that started it, so a state minted by
+	// someone else cannot be completed in this browser (login CSRF).
+	cookie, err := r.Cookie(ssoStateCookie)
+	if err != nil || !constantTimeEquals(cookie.Value, stateDigest(state)) {
+		s.Log.Warn("sign-in callback without a matching state cookie")
+		s.ssoFailure(w, r, "That sign-in has expired. Please try again.")
+		return
+	}
+	s.setSSOStateCookie(w, "", -1)
+
 	flow, ok := s.ssoFlows.take(state)
 	if !ok {
 		// Unknown or expired state. This is also what a cross-site request
@@ -280,6 +364,7 @@ func (s *Server) handleSSOCallback(w http.ResponseWriter, r *http.Request) {
 	idToken, err := s.exchangeCode(r.Context(), code, flow.verifier)
 	if err != nil {
 		s.Log.Warn("could not exchange the sign-in code", "error", err)
+		_ = s.recordSignIn(r, nil, false, "code exchange failed")
 		s.ssoFailure(w, r, "Could not complete sign-in. Please try again.")
 		return
 	}
@@ -289,6 +374,7 @@ func (s *Server) handleSSOCallback(w http.ResponseWriter, r *http.Request) {
 		// The detail goes to the log, never to the browser: which check failed
 		// is useful only to someone shaping a token.
 		s.Log.Warn("rejected an ID token", "error", err)
+		_ = s.recordSignIn(r, nil, false, "ID token rejected")
 		s.ssoFailure(w, r, "Could not verify that sign-in. Please try again.")
 		return
 	}
@@ -299,13 +385,25 @@ func (s *Server) handleSSOCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	allowed, reason := oidc.EmailAllowed(claims.Email, claims.EmailVerified, s.SSO.AllowedDomains)
+	allowed, reason, err := s.signInAllowed(r.Context(), claims)
+	if err != nil {
+		s.Log.Warn("could not check the allowlist; refusing the sign-in", "email", claims.Email, "error", err)
+		_ = s.recordSignIn(r, claims, false, reason)
+		s.ssoFailure(w, r, ssoUnavailable)
+		return
+	}
 	if !allowed {
+		_ = s.recordSignIn(r, claims, false, reason)
 		// Logged with the address, because "who tried to get in" is exactly
 		// what an administrator needs. The person is told only that they are
 		// not authorised.
 		s.Log.Warn("refused a sign-in", "email", claims.Email, "reason", reason)
 		s.ssoFailure(w, r, "That account is not authorized to use this Manager.")
+		return
+	}
+
+	if err := s.recordSignIn(r, claims, true, ""); err != nil {
+		s.ssoFailure(w, r, ssoUnavailable)
 		return
 	}
 
@@ -353,6 +451,54 @@ func (s *Server) roleForNewUser(ctx context.Context) (string, error) {
 	return store.RoleOperator, nil
 }
 
+const ssoUnavailable = "Sign-in is temporarily unavailable. Please try again in a minute."
+
+// signInAllowed applies the allowlist: an allowed domain, or the address on the
+// Postgres allowlist (env SWITCHBOARD_ALLOWED_EMAILS when there is no database).
+// A database error is returned so the caller fails closed.
+func (s *Server) signInAllowed(ctx context.Context, claims *oidc.Claims) (bool, string, error) {
+	address, reason := oidc.VerifiedAddress(claims.Email, claims.EmailVerified)
+	if address == "" {
+		return false, reason, nil
+	}
+	if oidc.DomainAllowed(address, s.SSO.AllowedDomains) {
+		return true, "", nil
+	}
+	if s.SignIns != nil {
+		ok, err := s.SignIns.IsAllowed(ctx, address)
+		if err != nil {
+			return false, "allowlist database unavailable", err
+		}
+		if ok {
+			return true, "", nil
+		}
+		return false, "not on the allowlist", nil
+	}
+	if slices.Contains(s.SSO.AllowedEmails, address) {
+		return true, "", nil
+	}
+	return false, "not on the allowlist", nil
+}
+
+// recordSignIn writes the attempt to Postgres when configured. A failed write is
+// returned so a successful sign-in can fail closed; refusals ignore it.
+func (s *Server) recordSignIn(r *http.Request, claims *oidc.Claims, ok bool, reason string) error {
+	if s.SignIns == nil {
+		return nil
+	}
+	event := authdb.SignInEvent{OK: ok, Reason: reason, IP: clientIP(r)}
+	if claims != nil {
+		event.GoogleSub = claims.Subject
+		event.Email = claims.Email
+		event.Name = claims.Name
+	}
+	if err := s.SignIns.RecordSignIn(r.Context(), event); err != nil {
+		s.Log.Warn("could not record a sign-in attempt", "email", event.Email, "ok", ok, "error", err)
+		return err
+	}
+	return nil
+}
+
 // ssoFailure returns to the sign-in screen with a message it can display.
 func (s *Server) ssoFailure(w http.ResponseWriter, r *http.Request, message string) {
 	http.Redirect(w, r, "/?sso_error="+url.QueryEscape(message), http.StatusFound)
@@ -361,7 +507,11 @@ func (s *Server) ssoFailure(w http.ResponseWriter, r *http.Request, message stri
 // ssoVerifier returns the ID token verifier, built once.
 func (s *Server) ssoVerifier() *oidc.Verifier {
 	s.ssoOnce.Do(func() {
-		s.ssoVerify = oidc.NewVerifier(s.SSO.Issuer, s.SSO.ClientID)
+		if s.SSO.JWKSURL != "" {
+			s.ssoVerify = oidc.NewVerifierFor(oidc.IssuersFor(s.SSO.Issuer), s.SSO.JWKSURL, s.SSO.ClientID)
+		} else {
+			s.ssoVerify = oidc.NewVerifier(s.SSO.Issuer, s.SSO.ClientID)
+		}
 	})
 	return s.ssoVerify
 }
@@ -383,7 +533,7 @@ func (s *Server) exchangeCode(ctx context.Context, code, verifier string) (strin
 		"code_verifier": {verifier},
 	}
 
-	endpoint := fmt.Sprintf("https://%s/oauth2/token", s.SSO.Domain)
+	endpoint := s.SSO.tokenEndpoint()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form.Encode()))
 	if err != nil {
 		return "", err

@@ -53,7 +53,7 @@ type Entry =
   | { key: string; kind: 'action'; id: string }
   | { key: string; kind: 'note'; text: string };
 
-type Pack = 'software' | 'factory' | 'field_service';
+export type Pack = 'software' | 'factory' | 'field_service';
 
 interface VoiceConfig {
   hasKey: boolean;
@@ -67,7 +67,7 @@ interface VoiceConfig {
   maskPersonal?: boolean;
 }
 
-const PACK_INFO: Record<Pack, { name: string; blurb: string; icon: string; examples: string[] }> = {
+export const PACK_INFO: Record<Pack, { name: string; blurb: string; icon: string; examples: string[] }> = {
   software: {
     name: 'Software company',
     blurb: 'Runbooks, incident policy, PRDs, postmortems, Slack, services, feature flags, Jira, on-call and customer accounts.',
@@ -252,7 +252,7 @@ interface Metrics {
   languages: string[] | null;
 }
 
-async function call<T>(path: string, init?: RequestInit): Promise<T> {
+export async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const token = tokenStore.get();
   const res = await fetch(`${apiBase()}${path}`, {
     ...init,

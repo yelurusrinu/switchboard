@@ -68,10 +68,10 @@ type Server struct {
 	// routineSend replaces the real hand-over to an agent session (tests only).
 	routineSend func(ctx context.Context, sessionID, text string) (int, []byte)
 	// loopCreate and loopLastReply replace starting an agent session and reading its last reply (tests only).
-	loopCreate    func(ctx context.Context, dir, prompt string) (string, error)
+	loopCreate func(ctx context.Context, dir, prompt string) (string, error)
 	// loopSessionDir says which folder an existing session works in, and whether it exists (tests only).
 	loopSessionDir func(ctx context.Context, id string) (string, bool)
-	loopLastReply func(ctx context.Context, sessionID string) string
+	loopLastReply  func(ctx context.Context, sessionID string) string
 	// handoverSendFn and handoverStartFn replace the real hand-over to an agent session (tests only).
 	handoverSendFn  func(ctx context.Context, sessionID, text string) error
 	handoverStartFn func(ctx context.Context, workingDir, text string) (string, error)
@@ -139,6 +139,7 @@ type Server struct {
 	// SSOHTTPClient overrides the client used for the token exchange. Only set
 	// in tests, which must not reach the real provider.
 	SSOHTTPClient *http.Client
+	SignIns       SignInStore
 	ssoFlows      *ssoFlows
 	// The hub (hub.go): where published releases are kept, the key the release script publishes with, and sign-ins in progress.
 	// HubClient is this Mac's side (a desktop app only): it signs in to the hub, pulls the setup file, and gives the updater its token.
@@ -338,6 +339,7 @@ func (s *Server) Routes(webFS http.Handler) http.Handler {
 	// Unauthenticated: onboarding needs to know whether a token is required
 	// before it has one, and health must work for process supervision.
 	mux.HandleFunc("GET /api/v1/health", s.handleHealth)
+	mux.HandleFunc("GET /healthz", handleHealthz)
 	/**
 	 * Unauthenticated, deliberately.
 	 *

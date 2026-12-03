@@ -2,10 +2,14 @@ package main
 
 import (
 	"fmt"
+	"net"
+	"net/url"
 	"os"
 	"strings"
 
 	"github.com/bhargava/equal-work-manager/backend/internal/api"
+	"github.com/bhargava/equal-work-manager/backend/internal/authdb"
+	"github.com/bhargava/equal-work-manager/backend/internal/oidc"
 )
 
 /**
@@ -38,6 +42,9 @@ import (
 // refuses to start a *network* listener in that state, which is the case where
 // no sign-in means no protection.
 func ssoFromEnv() api.SSOConfig {
+	if clientID := strings.TrimSpace(os.Getenv("SWITCHBOARD_GOOGLE_CLIENT_ID")); clientID != "" {
+		return googleFromEnv(clientID)
+	}
 	config := api.SSOConfig{
 		Issuer:       strings.TrimSpace(os.Getenv("JCM_SSO_ISSUER")),
 		Domain:       strings.TrimSpace(os.Getenv("JCM_SSO_DOMAIN")),
@@ -51,6 +58,32 @@ func ssoFromEnv() api.SSOConfig {
 	}
 	for _, domain := range strings.Split(os.Getenv("JCM_SSO_ALLOWED_DOMAINS"), ",") {
 		if trimmed := strings.TrimSpace(domain); trimmed != "" {
+			config.AllowedDomains = append(config.AllowedDomains, trimmed)
+		}
+	}
+	return config
+}
+
+// googleFromEnv configures sign-in directly against accounts.google.com.
+func googleFromEnv(clientID string) api.SSOConfig {
+	publicURL := strings.TrimRight(strings.TrimSpace(os.Getenv("SWITCHBOARD_PUBLIC_URL")), "/")
+	config := api.SSOConfig{
+		Provider:      api.ProviderGoogle,
+		Issuer:        oidc.GoogleIssuer,
+		AuthorizeURL:  oidc.GoogleAuthorizeURL,
+		TokenURL:      oidc.GoogleTokenURL,
+		JWKSURL:       oidc.GoogleJWKSURL,
+		ClientID:      clientID,
+		ClientSecret:  strings.TrimSpace(os.Getenv("SWITCHBOARD_GOOGLE_CLIENT_SECRET")),
+		PublicURL:     publicURL,
+		AllowedEmails: authdb.ParseEmailList(os.Getenv("SWITCHBOARD_ALLOWED_EMAILS")),
+		AllowlistDB:   strings.TrimSpace(os.Getenv("SWITCHBOARD_DATABASE_URL")) != "",
+	}
+	if publicURL != "" {
+		config.RedirectURL = publicURL + "/api/v1/auth/sso/callback"
+	}
+	for _, domain := range strings.Split(os.Getenv("SWITCHBOARD_ALLOWED_DOMAINS"), ",") {
+		if trimmed := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(domain), "@")); trimmed != "" {
 			config.AllowedDomains = append(config.AllowedDomains, trimmed)
 		}
 	}
@@ -88,6 +121,10 @@ func checkSSOConfig(config api.SSOConfig, addr string, localTrust bool) error {
 		return nil
 	}
 
+	if config.Provider == api.ProviderGoogle {
+		return checkGoogleConfig(config, localTrust)
+	}
+
 	// A provider with no allowlist authenticates the whole of Google. The
 	// allowlist is the only thing that makes this an internal tool.
 	if len(config.AllowedDomains) == 0 {
@@ -123,6 +160,53 @@ func checkSSOConfig(config api.SSOConfig, addr string, localTrust bool) error {
 	}
 
 	return nil
+}
+
+func checkGoogleConfig(config api.SSOConfig, localTrust bool) error {
+	if config.ClientSecret == "" {
+		return fmt.Errorf("SWITCHBOARD_GOOGLE_CLIENT_SECRET is required when SWITCHBOARD_GOOGLE_CLIENT_ID is set")
+	}
+	if config.PublicURL == "" {
+		return fmt.Errorf("SWITCHBOARD_PUBLIC_URL is required: the Google callback is <PUBLIC_URL>/api/v1/auth/sso/callback")
+	}
+	if err := checkPublicURL(config.PublicURL); err != nil {
+		return err
+	}
+	if len(config.AllowedDomains) == 0 && len(config.AllowedEmails) == 0 && !config.AllowlistDB {
+		return fmt.Errorf("SWITCHBOARD_ALLOWED_EMAILS, SWITCHBOARD_ALLOWED_DOMAINS and SWITCHBOARD_DATABASE_URL " +
+			"are all empty, so nobody could sign in; set at least one")
+	}
+	if localTrust {
+		return fmt.Errorf("-local-trust and an identity provider are both configured; " +
+			"local trust serves without any sign-in, so one of them is not what you meant")
+	}
+	return nil
+}
+
+// checkPublicURL requires https unless the host is loopback: the bearer token returns through it.
+func checkPublicURL(raw string) error {
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Host == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
+		return fmt.Errorf("SWITCHBOARD_PUBLIC_URL is %q: want a bare origin such as https://host", raw)
+	}
+	switch parsed.Scheme {
+	case "https":
+		return nil
+	case "http":
+		if isLoopbackHost(parsed.Hostname()) {
+			return nil
+		}
+	}
+	return fmt.Errorf("SWITCHBOARD_PUBLIC_URL is %q: sign-in returns a bearer token through it, "+
+		"so it must be https:// unless its host is loopback", raw)
+}
+
+func isLoopbackHost(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // isLocalURL reports whether a URL points at this machine.

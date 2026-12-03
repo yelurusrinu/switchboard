@@ -33,6 +33,7 @@ import { HOME as HOME_TAB, isLoopKey, loopIdOfKey, loopTabKey, pageTabKey, parse
 import { SessionPage } from './components/SessionPage';
 import { TabStrip } from './components/TabStrip';
 import { TasksPage, TasksRail, useAllTasks, type TaskScope } from './components/Tasks';
+import { Onboarding } from './onboarding/Onboarding';
 import { TalkPage, VoiceRail, type VoiceTab } from './talk/TalkPage';
 import { useInboxSimple } from './lib/inboxSimple';
 import { INBOX_GUIDE_EVENT } from './components/InboxGuide';
@@ -2159,6 +2160,7 @@ function Manager({ onSignOut }: { onSignOut: () => void }) {
             disappear below `md`: the icon button has no such reason to
             hide, so the search is now reachable in every layout, not just
             a desktop-width one. */}
+            <Onboarding onOpenTalk={() => goArea('voice')} />
             {area === 'voice' && (
               <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" data-area="voice" data-find-area="page" data-find-label="Voice">
                 <TalkPage embedded tab={voiceTab} onTab={setVoiceTab} />
