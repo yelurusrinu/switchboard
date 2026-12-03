@@ -86,7 +86,7 @@ WorkingDirectory=/var/lib/switchboard
 Environment=HOME=/var/lib/switchboard
 ExecStartPre=+/usr/local/bin/switchboard-env
 EnvironmentFile=-/etc/switchboard/env
-ExecStart=/opt/switchboard/switchboard -addr 127.0.0.1:7777 -db /var/lib/switchboard/manager.db -log-json
+ExecStart=/opt/switchboard/switchboard -addr 127.0.0.1:7777 -origins ${SWITCHBOARD_PUBLIC_URL} -db /var/lib/switchboard/manager.db -log-json
 Restart=always
 RestartSec=5
 NoNewPrivileges=true
