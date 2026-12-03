@@ -417,7 +417,7 @@ func (s *Server) StartRoutines(ctx context.Context) {
 	if n := s.convertRulesToRoutines(ctx); n > 0 {
 		s.Log.Info("rules turned into routines", "count", n)
 	}
-	if !s.LocalTrust || s.Bus == nil {
+	if !s.personalFeatures() || s.Bus == nil {
 		return
 	}
 	sub := s.Bus.Subscribe(1024)

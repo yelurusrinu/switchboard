@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/url"
 	"os"
 	"sync"
@@ -12,7 +13,9 @@ import (
 	"github.com/coder/websocket"
 )
 
-var liveURL = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
+const defaultLiveURL = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
+
+var liveURL = defaultLiveURL
 
 type FunctionDecl struct {
 	Name        string         `json:"name"`
@@ -23,6 +26,7 @@ type FunctionDecl struct {
 
 type Config struct {
 	APIKey       string
+	Vertex       *Vertex
 	Model        string
 	Voice        string
 	System       string
@@ -107,14 +111,36 @@ type Session struct {
 }
 
 func Dial(ctx context.Context, cfg Config) (*Session, error) {
-	if cfg.APIKey == "" {
-		return nil, fmt.Errorf("no Gemini API key is set")
-	}
 	endpoint := liveURL
+	if cfg.Vertex != nil && endpoint == defaultLiveURL {
+		endpoint = cfg.Vertex.LiveURL()
+	}
 	if u := os.Getenv("GEMINI_LIVE_URL"); u != "" {
 		endpoint = u
 	}
-	conn, _, err := websocket.Dial(ctx, endpoint+"?key="+url.QueryEscape(cfg.APIKey), nil)
+	model := "models/" + cfg.Model
+	functions := cfg.Functions
+	opts := &websocket.DialOptions{}
+	if cfg.Vertex != nil {
+		tok, err := AccessToken(ctx)
+		if err != nil {
+			return nil, err
+		}
+		opts.HTTPHeader = http.Header{"Authorization": {"Bearer " + tok}}
+		model = cfg.Vertex.ModelResource(cfg.Model)
+		// Vertex FunctionDeclaration has no "behavior" field; the setup is rejected if it is sent.
+		functions = make([]FunctionDecl, len(cfg.Functions))
+		for i, f := range cfg.Functions {
+			f.Behavior = ""
+			functions[i] = f
+		}
+	} else {
+		if cfg.APIKey == "" {
+			return nil, fmt.Errorf("no Gemini API key is set")
+		}
+		endpoint += "?key=" + url.QueryEscape(cfg.APIKey)
+	}
+	conn, _, err := websocket.Dial(ctx, endpoint, opts)
 	if err != nil {
 		return nil, fmt.Errorf("connect to Gemini Live: %w", err)
 	}
@@ -126,7 +152,7 @@ func Dial(ctx context.Context, cfg Config) (*Session, error) {
 		resumption["handle"] = cfg.ResumeHandle
 	}
 	setup := map[string]any{
-		"model":                    "models/" + cfg.Model,
+		"model":                    model,
 		"systemInstruction":        map[string]any{"parts": []map[string]string{{"text": cfg.System}}},
 		"inputAudioTranscription":  map[string]any{},
 		"outputAudioTranscription": map[string]any{},
@@ -143,8 +169,8 @@ func Dial(ctx context.Context, cfg Config) (*Session, error) {
 		gen["speechConfig"] = map[string]any{"voiceConfig": map[string]any{"prebuiltVoiceConfig": map[string]any{"voiceName": cfg.Voice}}}
 	}
 	setup["generationConfig"] = gen
-	if len(cfg.Functions) > 0 {
-		setup["tools"] = []map[string]any{{"functionDeclarations": cfg.Functions}}
+	if len(functions) > 0 {
+		setup["tools"] = []map[string]any{{"functionDeclarations": functions}}
 	}
 	if err := s.send(ctx, map[string]any{"setup": setup}); err != nil {
 		conn.CloseNow()

@@ -333,6 +333,32 @@ var adminOnlyInboxPrefixes = []string{"/api/v1/inbox", "/api/v1/calendar", "/api
 	"/api/v1/contacts", "/api/v1/pet/drafts", "/api/v1/pet/draft-edits", "/api/v1/pet/routines",
 	"/api/v1/routines", "/api/v1/pet/briefing"}
 
+// personalFeatures: the pet and routines run on the desktop, and on a server with the
+// admin-only inbox (their routes are behind adminOnlyInboxPrefixes there).
+func (s *Server) personalFeatures() bool {
+	return s.LocalTrust || (s.Inbox != nil && s.Inbox.AdminOnly)
+}
+
+// RestrictMCPToSuperAdmins: on the server, agent sessions get the MCP wiring only when a
+// super_admin created them, and the assistant gets its read tools only for a super_admin.
+// /mcp tokens are per client, not per user, so this is what keeps the inbox gate.
+func (s *Server) RestrictMCPToSuperAdmins() {
+	claudecode.MCPAllowed = s.superAdminSession
+	codex.MCPAllowed = s.superAdminSession
+	assistantMCPAllowed = func(ctx context.Context) bool { return !s.inboxHiddenFor(ctx) }
+}
+
+func (s *Server) superAdminSession(sessionID string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	owner, err := s.Store.SessionOwner(ctx, "local", sessionID)
+	if err != nil || owner == "" {
+		return false
+	}
+	u, err := s.Store.UserByID(ctx, owner)
+	return err == nil && store.Can(u.Role, store.PermManageServer)
+}
+
 // inboxHiddenFor: with the admin-only server inbox, inbox-derived data is left out
 // for anyone without PermManageServer. Always false on the desktop.
 func (s *Server) inboxHiddenFor(ctx context.Context) bool {
@@ -783,7 +809,7 @@ func (s *Server) Routes(webFS http.Handler) http.Handler {
 	// Desktop only: the tools act on this Mac's Inbox and sessions as the
 	// person at it (local trust), which a shared server has no notion of.
 	s.tools = s.appTools()
-	if s.LocalTrust {
+	if s.personalFeatures() {
 		mux.Handle("POST /mcp", loopbackOnly(s.mcpServer()))
 	}
 	mux.HandleFunc("GET /api/v1/tools", authed(store.PermReadSession, s.handleToolsList))

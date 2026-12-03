@@ -454,12 +454,25 @@ func run(log *slog.Logger, addr, dbPath, socketPath, binary, extraOrigins string
 		log.Error("SWITCHBOARD_SERVER_INBOX=1 but " + contentKeyEnv + " is missing or invalid; the inbox stays off")
 	}
 	if serverInbox && sharedInbox {
-		// Kept: sync and triage. Skipped (desktop-only): pet drafts/briefings, routines,
-		// hub client and updater, agent/assistant MCP, speech, phone access.
+		// Off here: hub client and self-updater (Mac .app), local whisper speech.
 		apiServer.Inbox = inbox.NewServerService(db, log)
 		configureInboxGoogle(apiServer.Inbox.OAuth)
+		seedDemoInbox(db, log)
 		apiServer.TriageInBackground(taskCtx)
 		apiServer.Inbox.Start(taskCtx)
+		// Started earlier, before the inbox existed, so they declined; now they run.
+		apiServer.StartPetBriefings(taskCtx)
+		apiServer.StartPetAsks(taskCtx)
+		apiServer.StartPetDrafts(taskCtx)
+		apiServer.StartRoutines(taskCtx)
+		// /mcp tokens are per client, not per user: only super_admin sessions get the wiring.
+		apiServer.RestrictMCPToSuperAdmins()
+		if err := apiServer.EnableAgentMCP(taskCtx, apiServer.Inbox.Secrets, addr); err != nil {
+			log.Warn("mcp: agent sessions not connected", "error", err)
+		}
+		if err := apiServer.EnableAssistantMCP(taskCtx, apiServer.Inbox.Secrets, addr); err != nil {
+			log.Warn("mcp: the pet has no read tools", "error", err)
+		}
 		log.Info("admin-only server inbox on", "sources", inbox.ServerSources)
 	} else if sharedInbox {
 		// Team sources only, keys sealed in the database. Signed-in people

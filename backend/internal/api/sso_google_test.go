@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/bhargava/equal-work-manager/backend/internal/authdb"
+	"github.com/bhargava/equal-work-manager/backend/internal/claudecode"
+	"github.com/bhargava/equal-work-manager/backend/internal/codex"
 	"github.com/bhargava/equal-work-manager/backend/internal/inbox"
 	"github.com/bhargava/equal-work-manager/backend/internal/oidc"
 	"github.com/bhargava/equal-work-manager/backend/internal/store"
@@ -247,7 +249,7 @@ func TestSSOSafeReturnToRejectsControlCharsAndAbsoluteURLs(t *testing.T) {
 func TestInboxAdminOnlyRequiresManageServer(t *testing.T) {
 	srv, handler := newTestServer(t)
 	srv.Inbox = inbox.NewServerService(srv.Store, srv.Log)
-	if srv.Inbox.Offers("gmail") != true || srv.Inbox.Offers("whatsapp") {
+	if !srv.Inbox.Offers("gmail") || !srv.Inbox.Offers("outlook") {
 		t.Fatalf("server inbox kinds = %v", srv.Inbox.Kinds())
 	}
 	ctx := context.Background()
@@ -309,5 +311,67 @@ func TestAdminOnlyInboxHidesInboxDataFromOperators(t *testing.T) {
 	}
 	if got := srv.allowedViewSources(superCtx, []string{"mail", "sessions"}); len(got) != 2 {
 		t.Fatalf("super_admin view sources = %v", got)
+	}
+}
+
+func TestLoopbackOnlyRefusesProxiedRequests(t *testing.T) {
+	h := loopbackOnly(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	serve := func(header string) int {
+		req := httptest.NewRequest(http.MethodPost, "/mcp", nil)
+		req.RemoteAddr = "127.0.0.1:5555"
+		if header != "" {
+			req.Header.Set(header, "203.0.113.9")
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	if serve("") != http.StatusNoContent {
+		t.Fatal("a direct loopback request was refused")
+	}
+	for _, header := range []string{"X-Forwarded-For", "X-Real-IP", "Forwarded"} {
+		if serve(header) != http.StatusForbidden {
+			t.Fatalf("a request proxied with %s was let through", header)
+		}
+	}
+}
+
+func TestPersonalFeaturesFollowTheAdminOnlyInbox(t *testing.T) {
+	srv, _ := newTestServer(t)
+	if srv.personalFeatures() {
+		t.Fatal("a plain server must not run the pet")
+	}
+	srv.Inbox = inbox.NewServerService(srv.Store, srv.Log)
+	if !srv.personalFeatures() || !srv.Inbox.Offers("whatsapp") || !srv.Inbox.Offers("slack") {
+		t.Fatalf("server inbox: personal=%v kinds=%v", srv.personalFeatures(), srv.Inbox.Kinds())
+	}
+}
+
+func TestServerMCPOnlyForSuperAdminSessions(t *testing.T) {
+	srv, _ := newTestServer(t)
+	srv.Inbox = inbox.NewServerService(srv.Store, srv.Log)
+	ctx := context.Background()
+	super, _, _ := srv.Store.UpsertSSOUser(ctx, "sub-super", "boss@equal.in", "Boss", store.RoleSuperAdmin)
+	op, _, _ := srv.Store.UpsertSSOUser(ctx, "sub-op", "op@equal.in", "Op", store.RoleOperator)
+	if err := srv.Store.SetSessionOwner(ctx, "local", "sess-super", super.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.Store.SetSessionOwner(ctx, "local", "sess-op", op.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	srv.RestrictMCPToSuperAdmins()
+	t.Cleanup(func() { claudecode.MCPAllowed, codex.MCPAllowed, assistantMCPAllowed = nil, nil, nil })
+
+	if !claudecode.MCPAllowed("sess-super") || !codex.MCPAllowed("sess-super") {
+		t.Fatal("a super_admin's session lost the MCP wiring")
+	}
+	for _, id := range []string{"sess-op", "sess-unknown"} {
+		if claudecode.MCPAllowed(id) || codex.MCPAllowed(id) {
+			t.Fatalf("session %s got the MCP wiring", id)
+		}
+	}
+	if assistantMCPAllowed(context.WithValue(ctx, ctxUser, op)) || !assistantMCPAllowed(context.WithValue(ctx, ctxUser, super)) ||
+		assistantMCPAllowed(ctx) {
+		t.Fatal("assistant read tools gate is wrong")
 	}
 }

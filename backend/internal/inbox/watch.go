@@ -189,6 +189,9 @@ func (s *Service) Watch(ctx context.Context) {
 		now := time.Now()
 		var wg sync.WaitGroup
 		for _, c := range conns {
+			if store.IsDemoConn(c.Config) {
+				continue
+			}
 			st.mu.Lock()
 			due := !now.Before(st.next[c.Source])
 			st.mu.Unlock()

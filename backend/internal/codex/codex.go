@@ -34,6 +34,13 @@ var Binary = "codex"
 // server for agent sessions, MCP Phase 0). Nil means none.
 var ExtraArgs func() []string
 
+// MCPAllowed, when set, decides per session whether ExtraArgs (the MCP wiring) applies.
+var MCPAllowed func(sessionID string) bool
+
+func mcpOn(sessionID string) bool {
+	return ExtraArgs != nil && (MCPAllowed == nil || MCPAllowed(sessionID))
+}
+
 // Available reports whether the CLI is installed, so the UI can offer the
 // runtime only when choosing it would actually work.
 func Available() bool {
@@ -211,13 +218,13 @@ func (s *Session) Send(ctx context.Context, prompt string, onEvent func(Event)) 
 	if thread == "" {
 		prompt = sandbox.WithOrientation(prompt, s.WorkingDir)
 		prompt = sandbox.WithTerse(prompt)
-		if ExtraArgs != nil {
+		if mcpOn(s.ID) {
 			prompt = sandbox.WithDocsHint(prompt, s.ID)
 			prompt = sandbox.WithMailHint(prompt)
 		}
 	}
 
-	args := argsFor(thread, s.WorkingDir, model, prompt)
+	args := argsForSession(thread, s.WorkingDir, model, prompt, mcpOn(s.ID))
 
 	cmd := exec.CommandContext(ctx, Binary, args...)
 	cmd.Dir = s.WorkingDir
@@ -327,6 +334,10 @@ func (s *Session) Interrupt() error {
  * correct either way, which is why the flag is omitted rather than replaced.
  */
 func argsFor(thread, workingDir, model, prompt string) []string {
+	return argsForSession(thread, workingDir, model, prompt, ExtraArgs != nil)
+}
+
+func argsForSession(thread, workingDir, model, prompt string, withMCP bool) []string {
 	var args []string
 	if thread != "" {
 		args = []string{"exec", "resume", thread, "--json", "--skip-git-repo-check"}
@@ -338,7 +349,7 @@ func argsFor(thread, workingDir, model, prompt string) []string {
 	if model != "" {
 		args = append(args, "--model", model)
 	}
-	if ExtraArgs != nil {
+	if withMCP {
 		args = append(args, ExtraArgs()...)
 	}
 	return append(args, prompt)

@@ -141,7 +141,7 @@ func (s *Server) currentDrafts(ctx context.Context) []petDraft {
 
 // StartPetDrafts watches for turns ending and looks at the drafts a little after each (desktop only).
 func (s *Server) StartPetDrafts(ctx context.Context) {
-	if !s.LocalTrust || s.Bus == nil {
+	if !s.personalFeatures() || s.Bus == nil {
 		return
 	}
 	sub := s.Bus.Subscribe(1024)

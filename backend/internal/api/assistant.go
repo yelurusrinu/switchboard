@@ -316,7 +316,7 @@ func runAssistantWithJcode(ctx context.Context, resume, prompt string) (assistan
 	_ = os.MkdirAll(dir, 0o700)
 	// Memory, plus Dispatch's read tools when the pet has them
 	// (assistant_tools.go): look-ups only, never a change or a send.
-	args := append(assistantToolArgs(), "--no-update")
+	args := append(assistantToolArgs(ctx), "--no-update")
 	if ctx.Value(assistantReadsFilesKey{}) == true {
 		args = withReadTool(args)
 	}

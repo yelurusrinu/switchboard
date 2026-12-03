@@ -36,9 +36,9 @@ func TestOAuthDonePageOpensTheApp(t *testing.T) {
 func TestOAuthSuccessGoesStraightBack(t *testing.T) {
 	o := &OAuth{AppLink: "dispatch://inbox"}
 	w := httptest.NewRecorder()
-	o.respondDone(w, nil)
+	o.respondDone(w, "gmail", nil)
 	body := w.Body.String()
-	if !strings.Contains(body, `location.href="dispatch://inbox"`) || !strings.Contains(body, "window.close") || !strings.Contains(body, "Taking you back to Dispatch") {
+	if !strings.Contains(body, `location.href="dispatch://inbox"`) || !strings.Contains(body, "window.close") || !strings.Contains(body, "Gmail connected") {
 		t.Fatalf("success page: %s", body)
 	}
 }

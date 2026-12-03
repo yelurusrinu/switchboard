@@ -35,6 +35,9 @@ func (s *Server) geminiKey(ctx context.Context) string {
 }
 
 func liveModel() string {
+	if voice.VertexFromEnv() != nil {
+		return voice.VertexModel()
+	}
 	if m := strings.TrimSpace(os.Getenv("GEMINI_LIVE_MODEL")); m != "" {
 		return m
 	}
@@ -48,10 +51,15 @@ func (s *Server) handleVoiceConfig(w http.ResponseWriter, r *http.Request) {
 	if len(key) > 8 {
 		masked = key[:4] + "…" + key[len(key)-4:]
 	}
+	vertex := voice.VertexFromEnv()
+	if vertex != nil {
+		masked = "Vertex AI · " + vertex.Project + " · " + vertex.Location
+	}
 	s.writeJSON(w, http.StatusOK, map[string]any{
-		"hasKey":       key != "",
+		"hasKey":       key != "" || vertex != nil,
 		"keyHint":      masked,
-		"fromEnv":      os.Getenv("GEMINI_API_KEY") != "",
+		"fromEnv":      os.Getenv("GEMINI_API_KEY") != "" || vertex != nil,
+		"vertex":       vertex != nil,
 		"model":        liveModel(),
 		"voice":        s.Store.VoiceConfig(r.Context(), "voice"),
 		"pack":         s.Store.VoicePack(r.Context()),
@@ -617,6 +625,7 @@ func (b *voiceBridge) connect(ctx context.Context) error {
 	b.mu.Unlock()
 	live, err := voice.Dial(ctx, voice.Config{
 		APIKey:       s.geminiKey(ctx),
+		Vertex:       voice.VertexFromEnv(),
 		Model:        liveModel(),
 		Voice:        s.Store.VoiceConfig(ctx, "voice"),
 		System:       voiceSystemPrompt(s.pack(ctx)) + s.contextBlock(ctx, b.person),

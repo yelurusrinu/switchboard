@@ -89,7 +89,9 @@ func loopbackOnly(next http.Handler) http.Handler {
 			host = host[:i]
 		}
 		host = strings.Trim(host, "[]")
-		if host != "127.0.0.1" && host != "::1" && host != "localhost" {
+		// Behind Caddy every request is from loopback; Caddy always adds X-Forwarded-For.
+		proxied := r.Header.Get("X-Forwarded-For") != "" || r.Header.Get("X-Real-IP") != "" || r.Header.Get("Forwarded") != ""
+		if proxied || (host != "127.0.0.1" && host != "::1" && host != "localhost") {
 			http.Error(w, "Dispatch's MCP server only answers this Mac", http.StatusForbidden)
 			return
 		}

@@ -44,7 +44,7 @@ func TestPetKnowsEverythingButOnlyReads(t *testing.T) {
 	}
 
 	// The run: memory and only READ tools.
-	args := strings.Join(assistantToolArgs(), " ")
+	args := strings.Join(assistantToolArgs(context.Background()), " ")
 	for _, want := range []string{"mcp__dispatch__inbox_search", "mcp__dispatch__sessions_list", "--mcp-tools eager"} {
 		if !strings.Contains(args, want) {
 			t.Errorf("args lack %q", want)
@@ -100,7 +100,7 @@ func TestPetWithoutToolsWhenRevoked(t *testing.T) {
 	}
 	_ = srv.EnableAssistantMCP(context.Background(), sec, "127.0.0.1:7788")
 	t.Cleanup(func() { assistantMCP.on, assistantMCP.allow = false, nil })
-	if assistantHasReadTools() || strings.Contains(strings.Join(assistantToolArgs(), " "), "mcp__") {
+	if assistantHasReadTools() || strings.Contains(strings.Join(assistantToolArgs(context.Background()), " "), "mcp__") {
 		t.Fatal("tools still on after revoking")
 	}
 	if strings.Contains(buildAssistantPrompt(assistantRequest{Question: "x"}), "READ tools") {

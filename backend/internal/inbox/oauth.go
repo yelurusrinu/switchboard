@@ -283,7 +283,7 @@ func (o *OAuth) HandleCallback(w http.ResponseWriter, r *http.Request) {
 	p := o.pending
 	o.mu.Unlock()
 	if o.listens() || p == nil || p.source != r.PathValue("source") {
-		o.respondDone(w, errors.New("no sign-in is in progress; start again from Dispatch"))
+		o.respondDone(w, "", errors.New("no sign-in is in progress; start again from Switchboard"))
 		return
 	}
 	o.handleCallback(w, r, p, p.creds)
@@ -304,36 +304,80 @@ func (o *OAuth) stopLocked() {
 
 // respondDone is the page the browser shows when a connect is over. In the
 // Mac app a success goes straight back to the app and the tab closes itself.
-func (o *OAuth) respondDone(w http.ResponseWriter, err error) {
-	title, body := "Connected", "You can close this tab and go back to Dispatch."
+var sourceLabels = map[string]string{
+	"gmail": "Gmail", "slack": "Slack", "freshdesk": "Freshdesk", "whatsapp": "WhatsApp",
+	"microsoft": "Outlook", "outlook": "Outlook", "teams": "Teams",
+}
+
+func sourceLabel(source string) string {
+	if l, ok := sourceLabels[strings.SplitN(source, "~", 2)[0]]; ok {
+		return l
+	}
+	return "Your account"
+}
+
+const donePage = `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>%s · Switchboard</title>
+<style>
+*{box-sizing:border-box;margin:0}
+:root{--bg:#f0f7f6;--card:#fff;--fg:#0f172a;--muted:#475569;--line:#e2e8f0;--brand:#0d9488;--brand2:#0f766e;--ok:#d1fae5;--okfg:#047857;--bad:#fee2e2;--badfg:#b91c1c}
+@media (prefers-color-scheme:dark){:root{--bg:#0b1414;--card:#121c1c;--fg:#e2e8f0;--muted:#94a3b8;--line:#1f2d2d;--ok:#064e3b;--okfg:#6ee7b7;--bad:#4c1d1d;--badfg:#fca5a5}}
+body{min-height:100vh;display:grid;place-items:center;padding:16px;background:radial-gradient(1200px 600px at 10%% -10%%,rgba(13,148,136,.14),transparent),var(--bg);font:15px/1.5 -apple-system,system-ui,"Segoe UI",sans-serif;color:var(--fg)}
+.card{width:100%%;max-width:420px;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:32px 28px;text-align:center;box-shadow:0 20px 50px -20px rgba(15,23,42,.25)}
+.brand{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-bottom:20px;font-weight:600}
+.icon{width:64px;height:64px;border-radius:50%%;display:grid;place-items:center;margin:0 auto 18px;background:var(--%s);color:var(--%sfg)}
+h1{font-size:22px;font-weight:700;margin-bottom:8px}
+p{color:var(--muted)}
+.btn{display:inline-block;margin-top:24px;padding:11px 22px;border-radius:12px;background:linear-gradient(135deg,var(--brand),var(--brand2));color:#fff;text-decoration:none;font-weight:600}
+.btn:focus-visible{outline:3px solid var(--brand);outline-offset:3px}
+.hint{margin-top:14px;font-size:13px}
+</style></head><body><main class="card">
+<div class="brand">Switchboard</div>
+<div class="icon" aria-hidden="true">%s</div>
+<h1>%s</h1><p role="%s">%s</p>%s%s
+</main>%s</body></html>`
+
+const iconOK = `<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>`
+const iconBad = `<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 8v5M12 16.5v.5"/><circle cx="12" cy="12" r="10"/></svg>`
+
+func (o *OAuth) respondDone(w http.ResponseWriter, source string, err error) {
+	label := sourceLabel(source)
+	title, body := label+" connected", "Switchboard can now read and triage it. Taking you back to your Inbox…"
+	tone, icon, role := "ok", iconOK, "status"
 	if err != nil {
-		title, body = "Could not connect", err.Error()
+		title, body = "Could not connect "+label, err.Error()
+		tone, icon, role = "bad", iconBad, "alert"
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	back := ""
-	open := ""
+	target := o.After
 	if o.AppLink != "" {
-		back = fmt.Sprintf(`<p><a href="%s" style="display:inline-block;margin-top:8px;padding:8px 16px;border-radius:8px;background:#0d9488;color:#fff;text-decoration:none">Open Dispatch</a></p>`, html.EscapeString(o.AppLink))
-		if err == nil {
-			body = "Taking you back to Dispatch…"
-			open = fmt.Sprintf(`<script>location.href=%q;setTimeout(function(){window.close()},1500)</script>`, o.AppLink)
-		}
-	} else if o.After != "" {
-		back = fmt.Sprintf(`<p><a href="%s">Back to Dispatch</a></p>`, html.EscapeString(o.After))
+		target = o.AppLink
 	}
-	fmt.Fprintf(w, `<!doctype html><meta charset="utf-8"><title>%s</title>
-<body style="font:15px -apple-system,system-ui,sans-serif;display:grid;place-items:center;height:90vh;color:#1f2937">
-<div style="text-align:center"><h2>%s</h2><p>%s</p>%s</div>%s`, html.EscapeString(title), html.EscapeString(title), html.EscapeString(body), back, open)
+	back, hint, open := "", "", ""
+	if target != "" {
+		back = fmt.Sprintf(`<a class="btn" href="%s">Back to Switchboard</a>`, html.EscapeString(target))
+		if err == nil {
+			delay := 2000
+			if o.AppLink != "" {
+				delay = 0
+			}
+			hint = `<p class="hint">You can also close this tab.</p>`
+			open = fmt.Sprintf(`<script>setTimeout(function(){location.href=%q;setTimeout(function(){window.close()},1500)},%d)</script>`, target, delay)
+		}
+	} else if err == nil {
+		body = "You can close this tab and go back to Switchboard."
+	}
+	fmt.Fprintf(w, donePage, html.EscapeString(title), tone, tone, icon, html.EscapeString(title), role, html.EscapeString(body), back, hint, open)
 }
 
 func (o *OAuth) handleCallback(w http.ResponseWriter, r *http.Request, p *pendingConnect, creds Credentials) {
 	q := r.URL.Query()
-	respond := func(err error) { o.respondDone(w, err) }
+	respond := func(err error) { o.respondDone(w, p.source, err) }
 	// A request without this connect's state is not the provider's answer
 	// (a stale tab, a stray request): refuse it, and keep waiting for the
 	// real one rather than cancelling the sign-in in progress.
 	if q.Get("state") != p.state {
-		respond(errors.New("the sign-in link expired or was used twice; start again from Dispatch"))
+		respond(errors.New("the sign-in link expired or was used twice; start again from Switchboard"))
 		return
 	}
 	finish := func(err error) {

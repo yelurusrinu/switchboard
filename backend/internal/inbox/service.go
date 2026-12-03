@@ -100,7 +100,7 @@ func NewSharedService(st *store.Store, log *slog.Logger) *Service {
 }
 
 // ServerSources are what the admin-only hosted inbox can connect.
-var ServerSources = append([]string{"gmail"}, SharedSources...)
+var ServerSources = Sources
 
 // NewServerService is the hosted Manager's admin-only inbox: keys sealed in the database.
 func NewServerService(st *store.Store, log *slog.Logger) *Service {
@@ -470,6 +470,9 @@ func (s *Service) SyncSource(ctx context.Context, source string) {
 	s.mu.Unlock()
 	defer func() { s.mu.Lock(); delete(s.syncing, source); s.mu.Unlock() }()
 
+	if s.isDemo(ctx, source) {
+		return
+	}
 	fetch, err := s.fetcher(ctx, source)
 	if err != nil {
 		return
@@ -1471,4 +1474,15 @@ func (s *Service) MailTrail(ctx context.Context, itemID string) (TrailPreview, b
 		return t, true, err
 	}
 	return TrailPreview{}, false, nil
+}
+
+// isDemo: a seeded demo connection has no account behind it, so it is never synced.
+func (s *Service) isDemo(ctx context.Context, conn string) bool {
+	conns, _ := s.Store.InboxIntegrations(ctx)
+	for _, c := range conns {
+		if c.Source == conn {
+			return store.IsDemoConn(c.Config)
+		}
+	}
+	return false
 }

@@ -323,7 +323,7 @@ func (s *Server) RunPetBriefing(ctx context.Context, now time.Time, force bool) 
 
 // StartPetBriefings checks every minute whether the morning briefing is due (desktop only).
 func (s *Server) StartPetBriefings(ctx context.Context) {
-	if !s.LocalTrust {
+	if !s.personalFeatures() {
 		return
 	}
 	go func() {
@@ -369,7 +369,7 @@ func (s *Server) handlePetBriefing(w http.ResponseWriter, r *http.Request) {
 
 // POST /api/v1/pet/briefing {} : brief me now.
 func (s *Server) handlePetBriefingNow(w http.ResponseWriter, r *http.Request) {
-	if !s.LocalTrust {
+	if !s.personalFeatures() {
 		s.fail(w, r, http.StatusForbidden, sessions.CodePermissionDenied, "The morning briefing is for the desktop app.", nil)
 		return
 	}

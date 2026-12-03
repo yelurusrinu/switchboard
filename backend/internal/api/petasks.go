@@ -194,7 +194,7 @@ func (s *Server) lastAssistantMessage(ctx context.Context, id string) string {
 
 // StartPetAsks listens for turns ending and starting (desktop only).
 func (s *Server) StartPetAsks(ctx context.Context) {
-	if !s.LocalTrust || s.Bus == nil {
+	if !s.personalFeatures() || s.Bus == nil {
 		return
 	}
 	sub := s.Bus.Subscribe(1024)

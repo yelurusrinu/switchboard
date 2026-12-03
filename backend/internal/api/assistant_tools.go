@@ -30,6 +30,9 @@ const petTokenKey = "mcp:pet-token"
 
 // assistantMCP: whether the pet's MCP server is wired (its .mcp.json is
 // written), and the read tools' names, filled from the registry.
+// assistantMCPAllowed, set on the server, keeps the read tools to a super_admin's requests.
+var assistantMCPAllowed func(ctx context.Context) bool
+
 var assistantMCP struct {
 	on    bool
 	allow []string
@@ -78,9 +81,9 @@ func (s *Server) EnableAssistantMCP(ctx context.Context, secrets tokenStore, add
 
 // assistantToolArgs: jcode flags for the assistant's run. Memory always;
 // the read tools when the pet has them.
-func assistantToolArgs() []string {
+func assistantToolArgs(ctx context.Context) []string {
 	tools := "memory"
-	if assistantHasReadTools() {
+	if assistantHasReadTools() && (assistantMCPAllowed == nil || assistantMCPAllowed(ctx)) {
 		tools += "," + strings.Join(assistantMCP.allow, ",")
 		return []string{"--tool-profile", "none", "--tools", tools, "--mcp-tools", "eager"}
 	}
