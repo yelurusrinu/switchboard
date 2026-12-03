@@ -14,28 +14,28 @@ export const SHOWCASE: { id: string; icon: string; title: string; line: string; 
     icon: 'solar:inbox-in-bold-duotone',
     title: 'One inbox for everything',
     line: 'Gmail, Outlook, Slack and Teams in one place, with what needs you first and the rest out of the way.',
-    example: ['Ravi (HDFC): KYC pending', 'Priya: can you review the deck?', '3 newsletters filed away'],
+    example: ['Client: order status update needed', 'Manager: can you review the report?', '3 newsletters filed away'],
   },
   {
     id: 'agents',
     icon: 'solar:magic-stick-3-bold-duotone',
     title: 'Hand a message to an agent',
     line: 'Pick a message and an agent reads the thread, checks your files and drafts the reply or does the work.',
-    example: ['"Find the invoice and reply to Ravi"', 'Agent reads the thread and your folder', 'Draft ready for you to send'],
+    example: ['"Find the invoice and reply to the client"', 'Agent reads the thread and your files', 'Draft ready for you to send'],
   },
   {
     id: 'routines',
     icon: 'solar:bolt-linear',
     title: 'Routines that run themselves',
     line: 'Teach it once. The next message like it is handled the same way, or snoozed, or marked done.',
-    example: ['When: a statement email arrives', 'Then: file it and mark done', 'Wrong? Tell it once and it learns'],
+    example: ['When: a weekly report email arrives', 'Then: file it and mark done', 'Wrong? Tell it once and it learns'],
   },
   {
     id: 'pet',
     icon: 'solar:bell-bing-bold-duotone',
     title: 'A pet that watches for you',
     line: 'It sits on your screen, tells you what changed, and can be asked things out loud.',
-    example: ['"Anything urgent from the bank?"', 'Two things, and one is overdue', 'Opens the message for you'],
+    example: ['"Anything urgent today?"', 'Two things, and one is overdue', 'Opens the message for you'],
   },
   {
     id: 'views',
@@ -54,7 +54,7 @@ export const SHOWCASE: { id: string; icon: string; title: string; line: string; 
 ];
 
 /** The steps of the first minute, shown beside the cards. */
-const STEPS = ['Downloading the engine', 'Setting it up on this Mac', 'Checking it works'];
+const STEPS = ['Downloading the engine', 'Setting it up on this machine', 'Checking it works'];
 
 export function FirstRunWelcome({ slow = false, onRetry }: { slow?: boolean; onRetry?: () => void }) {
   const [i, setI] = useState(0);
