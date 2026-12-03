@@ -68,7 +68,7 @@ tmp=$(mktemp /etc/switchboard/env.XXXXXX)
   printf 'SWITCHBOARD_VERTEX_LOCATION=asia-south1\n'
   printf 'SWITCHBOARD_VERTEX_MODEL=gemini-3.8-live\n'
   printf 'SWITCHBOARD_DEMO_DATA=1\n'
-  printf 'JCM_ASSISTANT_MODEL=\n'
+  printf 'JCM_ASSISTANT_MODEL=vertex-gemini-3.8-flash\nJCM_ASSISTANT_PROVIDER_PROFILE=vertex\n'
   printf 'JCODE_PROVIDER_PROFILE=vertex\n'
   printf 'JCODE_MODEL=vertex-gemini-3.8-flash\n'
   printf 'OPENAI_COMPAT_API_KEY=unused\n'

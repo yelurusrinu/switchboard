@@ -325,6 +325,11 @@ func runAssistantWithJcode(ctx context.Context, resume, prompt string) (assistan
 	// of which about 9 s is jcode starting up whatever the model. Sonnet keeps
 	// the answers close to Opus's. JCM_ASSISTANT_MODEL overrides it ("" = the
 	// jcode default).
+	// jcode guesses the provider from the model id and falls back to an interactive login prompt (hit for real on
+	// the GCP VM), so a named profile must be passed explicitly.
+	if p := strings.TrimSpace(os.Getenv("JCM_ASSISTANT_PROVIDER_PROFILE")); p != "" {
+		args = append(args, "--provider-profile", p)
+	}
 	if m := assistantModel(); m != "" {
 		args = append(args, "-m", m)
 	}
