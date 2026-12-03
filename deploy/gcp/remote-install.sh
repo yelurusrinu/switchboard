@@ -128,6 +128,10 @@ $HOST {
 }
 CADDY
 
+if [ ! -x /var/lib/switchboard/.local/bin/jcode ]; then
+  sudo -u switchboard -H bash -c 'cd ~ && curl -fsSL https://jcode.sh/install | bash'
+fi
+
 systemctl daemon-reload
 systemctl enable switchboard >/dev/null 2>&1
 systemctl restart switchboard
