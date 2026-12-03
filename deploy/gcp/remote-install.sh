@@ -60,6 +60,7 @@ tmp=$(mktemp /etc/switchboard/env.XXXXXX)
   printf 'SWITCHBOARD_DATABASE_URL=%s\n' "$(secret switchboard-database-url)"
   printf 'SWITCHBOARD_GOOGLE_CLIENT_ID=%s\n' "$(secret switchboard-google-client-id)"
   printf 'SWITCHBOARD_GOOGLE_CLIENT_SECRET=%s\n' "$(secret switchboard-google-client-secret)"
+  printf 'GEMINI_API_KEY=%s\n' "$(secret switchboard-gemini-api-key)"
   printf 'SWITCHBOARD_PUBLIC_URL=%s\n' "$SWITCHBOARD_PUBLIC_URL"
   printf 'SWITCHBOARD_ALLOWED_EMAILS=%s\n' "$SWITCHBOARD_ALLOWED_EMAILS"
   printf 'SWITCHBOARD_ALLOWED_DOMAINS=%s\n' "$SWITCHBOARD_ALLOWED_DOMAINS"
@@ -84,7 +85,7 @@ Group=switchboard
 WorkingDirectory=/var/lib/switchboard
 Environment=HOME=/var/lib/switchboard
 ExecStartPre=+/usr/local/bin/switchboard-env
-EnvironmentFile=/etc/switchboard/env
+EnvironmentFile=-/etc/switchboard/env
 ExecStart=/opt/switchboard/switchboard -addr 127.0.0.1:7777 -db /var/lib/switchboard/manager.db -log-json
 Restart=always
 RestartSec=5
