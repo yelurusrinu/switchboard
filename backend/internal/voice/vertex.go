@@ -35,7 +35,7 @@ func VertexModel() string {
 	return "gemini-live-2.5-flash-native-audio"
 }
 
-// gemini-3.8-* is served only from "global", whose host has no region prefix (checked 2026-12-03).
+// "global" has no region prefix in its host. On 2026-12-03 gemini-3.8-live was served from asia-south1 and us-central1, not global.
 func (v *Vertex) host() string {
 	if v.Location == "global" {
 		return "aiplatform.googleapis.com"

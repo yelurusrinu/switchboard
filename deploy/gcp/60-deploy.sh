@@ -22,10 +22,11 @@ trap 'rm -rf "$tmp"' EXIT
 
 (cd "$root/web" && pnpm build)
 (cd "$root/backend" && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o "$tmp/switchboard" ./cmd/server)
+(cd "$root/backend" && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o "$tmp/vertexproxy" ./cmd/vertexproxy)
 say "built $(du -h "$tmp/switchboard" | cut -f1) binary with embedded web assets"
 
 ssh_vm "rm -rf /tmp/switchboard-stage && mkdir -p /tmp/switchboard-stage"
-g compute scp --zone "$ZONE" --tunnel-through-iap "$tmp/switchboard" "$here/remote-install.sh" "$VM:/tmp/switchboard-stage/"
+g compute scp --zone "$ZONE" --tunnel-through-iap "$tmp/switchboard" "$tmp/vertexproxy" "$here/remote-install.sh" "$VM:/tmp/switchboard-stage/"
 ssh_vm "sudo env HOST=$(printf %q "$host") PROJECT=$(printf %q "$PROJECT") ALLOWED_EMAILS=$(printf %q "$ALLOWED_EMAILS") ALLOWED_DOMAINS=$(printf %q "$ALLOWED_DOMAINS") bash /tmp/switchboard-stage/remote-install.sh install"
 
 say "checking https://$host/healthz (Caddy may need a minute to get the certificate)"

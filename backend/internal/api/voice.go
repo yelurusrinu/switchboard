@@ -548,7 +548,7 @@ func (s *Server) handleVoiceSocket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	conn.SetReadLimit(8 << 20)
-	ctx, cancel := context.WithCancel(r.Context())
+	ctx, cancel := context.WithCancel(withCallerAuth(r.Context(), "Bearer "+bearerTokenFrom(r)))
 	defer cancel()
 	b := &voiceBridge{s: s, client: conn, id: uuid.NewString()[:8], noisy: r.URL.Query().Get("noisy") == "1"}
 	b.person, _ = s.Store.PersonByID(r.Context(), r.URL.Query().Get("person"))
@@ -623,13 +623,23 @@ func (b *voiceBridge) connect(ctx context.Context) error {
 	b.mu.Lock()
 	handle := b.handle
 	b.mu.Unlock()
+	system := voiceSystemPrompt(s.pack(ctx)) + s.contextBlock(ctx, b.person)
+	functions := voiceFunctions(s.pack(ctx))
+	if s.voiceInboxEnabled(ctx) {
+		system += voiceInboxPrompt
+		functions = append(functions, voiceInboxFunctions()...)
+	}
+	if s.voiceFullAccess(ctx) {
+		system += voiceActPrompt
+		functions = append(functions, s.voiceAppFunctions()...)
+	}
 	live, err := voice.Dial(ctx, voice.Config{
 		APIKey:       s.geminiKey(ctx),
 		Vertex:       voice.VertexFromEnv(),
 		Model:        liveModel(),
 		Voice:        s.Store.VoiceConfig(ctx, "voice"),
-		System:       voiceSystemPrompt(s.pack(ctx)) + s.contextBlock(ctx, b.person),
-		Functions:    voiceFunctions(s.pack(ctx)),
+		System:       system,
+		Functions:    functions,
 		ResumeHandle: handle,
 		Noisy:        b.noisy,
 	})
@@ -789,6 +799,12 @@ func (b *voiceBridge) runTool(ctx context.Context, fc voice.FunctionCall) map[st
 	_ = json.Unmarshal(fc.Args, &args)
 	str := func(k string) string { v, _ := args[k].(string); return v }
 	b.s.learnPerson(ctx, b.person.ID, string(fc.Args), "")
+	if voiceInboxToolNames[fc.Name] {
+		return b.s.voiceInboxTool(ctx, fc.Name, args)
+	}
+	if b.s.voiceHandlesAppTool(ctx, fc.Name) {
+		return b.s.voiceAppTool(ctx, fc.Name, args)
+	}
 	switch fc.Name {
 	case "search_knowledge":
 		hits := b.s.searchKnowledge(ctx, str("query"), str("original"))

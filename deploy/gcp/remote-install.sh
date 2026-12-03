@@ -34,6 +34,8 @@ install -d -o root -g root -m 0755 /etc/switchboard
 [[ -f $BIN ]] && cp -f "$BIN" "$BIN.prev"
 install -o root -g root -m 0755 "$STAGE/switchboard" "$BIN.new"
 mv -f "$BIN.new" "$BIN"
+install -o root -g root -m 0755 "$STAGE/vertexproxy" /opt/switchboard/vertexproxy.new
+mv -f /opt/switchboard/vertexproxy.new /opt/switchboard/vertexproxy
 
 cat >/etc/switchboard/deploy.env <<DEPLOY
 PROJECT=$PROJECT
@@ -60,13 +62,19 @@ tmp=$(mktemp /etc/switchboard/env.XXXXXX)
   printf 'SWITCHBOARD_DATABASE_URL=%s\n' "$(secret switchboard-database-url)"
   printf 'SWITCHBOARD_GOOGLE_CLIENT_ID=%s\n' "$(secret switchboard-google-client-id)"
   printf 'SWITCHBOARD_GOOGLE_CLIENT_SECRET=%s\n' "$(secret switchboard-google-client-secret)"
-  printf 'GEMINI_API_KEY=%s\n' "$(secret switchboard-gemini-api-key)"
   printf 'JCM_CONTENT_KEY=%s\n' "$(secret switchboard-content-key)"
   printf 'SWITCHBOARD_SERVER_INBOX=1\n'
   printf 'SWITCHBOARD_VERTEX_PROJECT=%s\n' "$PROJECT"
-  printf 'SWITCHBOARD_VERTEX_LOCATION=global\n'
+  printf 'SWITCHBOARD_VERTEX_LOCATION=asia-south1\n'
   printf 'SWITCHBOARD_VERTEX_MODEL=gemini-3.8-live\n'
   printf 'SWITCHBOARD_DEMO_DATA=1\n'
+  printf 'JCM_ASSISTANT_MODEL=\n'
+  printf 'JCODE_PROVIDER_PROFILE=vertex\n'
+  printf 'JCODE_MODEL=vertex-gemini-3.8-flash\n'
+  printf 'OPENAI_COMPAT_API_KEY=unused\n'
+  printf 'JCODE_OPENAI_COMPAT_API_BASE=http://127.0.0.1:7790/v1\n'
+  printf 'JCODE_OPENAI_COMPAT_DEFAULT_MODEL=vertex-gemini-3.8-flash\n'
+  printf 'JCODE_OPENAI_COMPAT_LOCAL_ENABLED=1\n'
   printf 'SWITCHBOARD_PUBLIC_URL=%s\n' "$SWITCHBOARD_PUBLIC_URL"
   printf 'SWITCHBOARD_ALLOWED_EMAILS=%s\n' "$SWITCHBOARD_ALLOWED_EMAILS"
   printf 'SWITCHBOARD_ALLOWED_DOMAINS=%s\n' "$SWITCHBOARD_ALLOWED_DOMAINS"
@@ -145,11 +153,47 @@ if [ ! -x /var/lib/switchboard/.local/bin/jcode ]; then
   sudo -u switchboard -H bash -c 'cd ~ && curl -fsSL https://jcode.sh/install | bash'
 fi
 
+cfg=/var/lib/switchboard/.jcode/config.toml
+if ! grep -qs '^\[providers.vertex\]' "$cfg"; then
+  install -d -o switchboard -g switchboard -m 0755 /var/lib/switchboard/.jcode
+  cat >>"$cfg" <<'JCFG'
+[providers.vertex]
+type = "openai-compatible"
+base_url = "http://127.0.0.1:7790/v1"
+auth = "bearer"
+api_key_env = "OPENAI_COMPAT_API_KEY"
+default_model = "vertex-gemini-3.8-flash"
+requires_api_key = true
+[[providers.vertex.models]]
+id = "vertex-gemini-3.8-flash"
+JCFG
+  chown switchboard:switchboard "$cfg"
+fi
+
+cat >/etc/systemd/system/vertexproxy.service <<'VUNIT'
+[Unit]
+Description=Vertex AI OpenAI-compatible proxy for jcode
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=switchboard
+Group=switchboard
+EnvironmentFile=-/etc/switchboard/deploy.env
+ExecStart=/opt/switchboard/vertexproxy -addr 127.0.0.1:7790 -project ${PROJECT}
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
+VUNIT
+
 # jcode's daemon owns /tmp/jcode-switchboard/jcode.sock and quits after 5 idle minutes; nothing else restarts it on a server.
 cat >/etc/systemd/system/jcode.service <<'JUNIT'
 [Unit]
 Description=jcode daemon for Switchboard
-After=network-online.target
+After=network-online.target vertexproxy.service
 Wants=network-online.target
 
 [Service]
@@ -159,6 +203,12 @@ WorkingDirectory=/var/lib/switchboard
 Environment=HOME=/var/lib/switchboard
 Environment=PATH=/var/lib/switchboard/.local/bin:/usr/local/bin:/usr/bin:/bin
 Environment=JCODE_RUNTIME_DIR=/tmp/jcode-switchboard
+Environment=JCODE_PROVIDER_PROFILE=vertex
+Environment=JCODE_MODEL=vertex-gemini-3.8-flash
+Environment=OPENAI_COMPAT_API_KEY=unused
+Environment=JCODE_OPENAI_COMPAT_API_BASE=http://127.0.0.1:7790/v1
+Environment=JCODE_OPENAI_COMPAT_DEFAULT_MODEL=vertex-gemini-3.8-flash
+Environment=JCODE_OPENAI_COMPAT_LOCAL_ENABLED=1
 ExecStart=/var/lib/switchboard/.local/bin/jcode serve
 Restart=always
 RestartSec=3
@@ -168,7 +218,8 @@ WantedBy=multi-user.target
 JUNIT
 
 systemctl daemon-reload
-systemctl enable jcode switchboard >/dev/null 2>&1
+systemctl enable vertexproxy jcode switchboard >/dev/null 2>&1
+systemctl restart vertexproxy
 systemctl restart jcode
 systemctl restart switchboard
 systemctl enable caddy >/dev/null 2>&1

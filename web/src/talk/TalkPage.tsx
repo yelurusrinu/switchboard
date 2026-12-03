@@ -1549,11 +1549,24 @@ function SettingsModal({ open, onClose, hint, fromEnv, voice, pack, approvals, m
       }
     >
       <div className="space-y-3">
-        <label className="block space-y-1">
-          <span className="text-[12.5px] font-medium">Gemini API key</span>
-          <Input type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder={hint ? `Saved: ${hint}` : 'Paste a key from Google AI Studio'} aria-label="Gemini API key" disabled={fromEnv} />
-          <span className="block text-[11.5px] text-fg-subtle">{fromEnv ? 'Set by GEMINI_API_KEY on the server.' : 'Stored only in this server’s local database.'}</span>
-        </label>
+        {hint?.startsWith('Vertex AI') ? (
+          <div className="space-y-1">
+            <span className="text-[12.5px] font-medium">Gemini</span>
+            <div className="flex items-center gap-2 rounded-lg border border-border bg-bg-subtle px-3 py-2.5">
+              <span className="h-2 w-2 shrink-0 rounded-full bg-success" aria-hidden />
+              <span className="text-[13px]">Connected through Google Cloud Vertex AI</span>
+            </div>
+            <span className="block text-[11.5px] text-fg-subtle">
+              {hint.replace(/^Vertex AI · /, '')} · uses this server’s Google Cloud identity, no API key needed.
+            </span>
+          </div>
+        ) : (
+          <label className="block space-y-1">
+            <span className="text-[12.5px] font-medium">Gemini API key</span>
+            <Input type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder={hint ? `Saved: ${hint}` : 'Paste a key from Google AI Studio'} aria-label="Gemini API key" disabled={fromEnv} />
+            <span className="block text-[11.5px] text-fg-subtle">{fromEnv ? 'Set by GEMINI_API_KEY on the server.' : 'Stored only in this server’s local database.'}</span>
+          </label>
+        )}
         <label className="block space-y-1">
           <span className="text-[12.5px] font-medium">Organisation type</span>
           <select

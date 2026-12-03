@@ -17,7 +17,7 @@ for s in "${SECRETS[@]}"; do
 done
 say "secretAccessor granted on ${SECRETS[*]}"
 
-for role in roles/logging.logWriter roles/monitoring.metricWriter; do
+for role in roles/logging.logWriter roles/monitoring.metricWriter roles/aiplatform.user; do
   g projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$SA_EMAIL" \
     --role="$role" --condition=None >/dev/null
 done

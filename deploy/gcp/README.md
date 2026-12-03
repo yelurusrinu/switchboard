@@ -32,6 +32,10 @@ The redirect URI depends on the static IP. Releasing `switchboard-ip` (teardown)
 
 `./60-deploy.sh rollback` swaps `/opt/switchboard/switchboard` with `switchboard.prev` (the binary before the last deploy) and restarts. Running it twice swaps forward again. Data in `/var/lib/switchboard` and Postgres are not touched; the VM disk has 7 daily snapshots.
 
+## What the deploy installs
+
+Besides `switchboard.service` and Caddy: `vertexproxy.service` (127.0.0.1:7790, OpenAI-compatible front for Vertex AI, binary built from `backend/cmd/vertexproxy`) and `jcode.service` (daemon on the `vertex` provider profile, written to `/var/lib/switchboard/.jcode/config.toml` if missing). `switchboard-env` no longer fetches a Gemini API key; voice and agents use Vertex through the VM service account, which needs `roles/aiplatform.user`. Hand edits on the VM to these units are overwritten by the next `60-deploy.sh`.
+
 ## Logs and checks
 
 `gcloud compute ssh switchboard-vm --zone asia-south1-a --tunnel-through-iap -- sudo journalctl -u switchboard -u caddy -n 100`
