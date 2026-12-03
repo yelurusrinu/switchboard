@@ -32,5 +32,5 @@ ensure_secret() {
 sslip_host() {
   local ip
   ip=$(g compute addresses describe "$IP_NAME" --region "$REGION" --format='value(address)')
-  printf '%s.sslip.io' "${ip//./-}"
+  printf '%s.sslip.io' "$ip"
 }

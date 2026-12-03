@@ -129,7 +129,13 @@ $HOST {
 		}
 	}
 }
+
 CADDY
+ip=${HOST%.sslip.io}
+alt="${ip//./-}.sslip.io"
+if [ "$alt" != "$HOST" ]; then
+  printf '\n%s {\n\tredir https://%s{uri} permanent\n}\n' "$alt" "$HOST" >>/etc/caddy/Caddyfile
+fi
 
 if [ ! -x /var/lib/switchboard/.local/bin/jcode ]; then
   sudo -u switchboard -H bash -c 'cd ~ && curl -fsSL https://jcode.sh/install | bash'
