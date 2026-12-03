@@ -21,9 +21,14 @@ func TestVoiceFullAccessRunsRegistryToolsWithSpokenConfirm(t *testing.T) {
 	srv.tools.Add(&mcp.Tool{Name: "fake_send", Title: "Send a fake", Risk: mcp.Send,
 		Params:  []mcp.Param{{Name: "to", Type: "string", Required: true}},
 		Summary: func(a map[string]any) string { return "Send to " + mcp.Str(a, "to") },
-		Run:     func(context.Context, map[string]any) (mcp.Result, error) { sent++; return mcp.Result{Text: "sent"}, nil }})
+		Run: func(context.Context, map[string]any) (mcp.Result, error) {
+			sent++
+			return mcp.Result{Text: "sent"}, nil
+		}})
 	srv.tools.Add(&mcp.Tool{Name: "fake_read", Risk: mcp.Read,
-		Run: func(context.Context, map[string]any) (mcp.Result, error) { return mcp.Result{Text: "read ok", Data: map[string]int{"n": 2}}, nil }})
+		Run: func(context.Context, map[string]any) (mcp.Result, error) {
+			return mcp.Result{Text: "read ok", Data: map[string]int{"n": 2}}, nil
+		}})
 
 	if srv.voiceFullAccess(opCtx) || srv.voiceHandlesAppTool(opCtx, "tasks_add") {
 		t.Fatal("operator got full access")
@@ -42,11 +47,17 @@ func TestVoiceFullAccessRunsRegistryToolsWithSpokenConfirm(t *testing.T) {
 			t.Fatalf("duplicate declaration %s", f.Name)
 		}
 		names[f.Name] = true
-		if _, bad := f.Parameters["additionalProperties"]; bad {
+		if _, bad := f.Parameters["additionalProperties"]; bad || f.Parameters["type"] != "object" {
 			t.Fatalf("%s keeps additionalProperties", f.Name)
 		}
 	}
-	if len(fns) > 60 || !names["mail_send"] || !names["switchboard_action"] || names["inbox_read"] || names["fake_send"] {
+	safe := voiceSafeSchema(map[string]any{"type": "object", "additionalProperties": false, "properties": map[string]any{
+		"a": map[string]any{"type": "array"}, "b": map[string]any{"type": "", "oneOf": []any{}}}}).(map[string]any)
+	props := safe["properties"].(map[string]any)
+	if _, bad := safe["additionalProperties"]; bad || props["a"].(map[string]any)["items"] == nil || props["b"].(map[string]any)["type"] != "string" || props["b"].(map[string]any)["oneOf"] != nil {
+		t.Fatalf("safe schema = %v", safe)
+	}
+	if len(fns) > 25 || !names["mail_send"] || !names["switchboard_action"] || names["inbox_read"] || names["fake_send"] {
 		t.Fatalf("declared %d: %v", len(fns), names)
 	}
 

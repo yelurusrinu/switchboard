@@ -514,6 +514,10 @@ type voiceBridge struct {
 	id         string
 	noisy      bool
 	person     store.Person
+	userID     string
+	lean       bool
+	rich       bool
+	spoke      bool
 	youBuf     strings.Builder
 	agentBuf   strings.Builder
 }
@@ -552,6 +556,9 @@ func (s *Server) handleVoiceSocket(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	b := &voiceBridge{s: s, client: conn, id: uuid.NewString()[:8], noisy: r.URL.Query().Get("noisy") == "1"}
 	b.person, _ = s.Store.PersonByID(r.Context(), r.URL.Query().Get("person"))
+	if u := userFrom(r.Context()); u != nil {
+		b.userID = u.ID
+	}
 	defer func() {
 		b.mu.Lock()
 		b.closed = true
@@ -621,18 +628,50 @@ func (s *Server) handleVoiceSocket(w http.ResponseWriter, r *http.Request) {
 func (b *voiceBridge) connect(ctx context.Context) error {
 	s := b.s
 	b.mu.Lock()
-	handle := b.handle
+	handle, lean := b.handle, b.lean
 	b.mu.Unlock()
 	system := voiceSystemPrompt(s.pack(ctx)) + s.contextBlock(ctx, b.person)
 	functions := voiceFunctions(s.pack(ctx))
-	if s.voiceInboxEnabled(ctx) {
+	rich := false
+	if !lean && s.voiceInboxEnabled(ctx) {
 		system += voiceInboxPrompt
 		functions = append(functions, voiceInboxFunctions()...)
+		rich = true
 	}
-	if s.voiceFullAccess(ctx) {
+	if !lean && s.voiceFullAccess(ctx) {
 		system += voiceActPrompt
 		functions = append(functions, s.voiceAppFunctions()...)
+		rich = true
 	}
+	live, err := b.dialReady(ctx, system, functions, handle)
+	if err != nil && rich {
+		s.Log.Warn("voice live setup with inbox/app tools failed; retrying with pack tools only", "session", b.id, "tools", len(functions), "error", err)
+		b.mu.Lock()
+		b.lean = true
+		b.mu.Unlock()
+		rich = false
+		live, err = b.dialReady(ctx, voiceSystemPrompt(s.pack(ctx))+s.contextBlock(ctx, b.person), voiceFunctions(s.pack(ctx)), "")
+	}
+	if err != nil {
+		s.Log.Warn("voice live setup failed", "session", b.id, "error", err)
+		return err
+	}
+	b.mu.Lock()
+	old := b.live
+	b.live = live
+	b.rich, b.spoke = rich, false
+	b.mu.Unlock()
+	if old != nil {
+		old.Close()
+	}
+	b.emit(ctx, map[string]any{"type": "status", "state": "ready", "model": liveModel()})
+	go b.readLive(ctx, live)
+	return nil
+}
+
+// dialReady dials and waits for setupComplete, so a setup the server rejects is seen here.
+func (b *voiceBridge) dialReady(ctx context.Context, system string, functions []voice.FunctionDecl, handle string) (*voice.Session, error) {
+	s := b.s
 	live, err := voice.Dial(ctx, voice.Config{
 		APIKey:       s.geminiKey(ctx),
 		Vertex:       voice.VertexFromEnv(),
@@ -644,17 +683,20 @@ func (b *voiceBridge) connect(ctx context.Context) error {
 		Noisy:        b.noisy,
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
-	b.mu.Lock()
-	old := b.live
-	b.live = live
-	b.mu.Unlock()
-	if old != nil {
-		old.Close()
+	rctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	m, err := live.Read(rctx)
+	if err != nil {
+		live.Close()
+		return nil, err
 	}
-	go b.readLive(ctx, live)
-	return nil
+	if m.SetupComplete == nil {
+		live.Close()
+		return nil, errors.New("Gemini Live sent no setupComplete")
+	}
+	return live, nil
 }
 
 func (b *voiceBridge) markUser() {
@@ -672,7 +714,22 @@ func (b *voiceBridge) readLive(ctx context.Context, live *voice.Session) {
 		if err != nil {
 			b.mu.Lock()
 			current, closed := b.live == live, b.closed
+			fallback := current && !closed && b.rich && !b.spoke && !b.lean
+			if fallback {
+				b.lean = true
+				b.handle = ""
+			}
 			b.mu.Unlock()
+			if current && !closed && ctx.Err() == nil {
+				b.s.Log.Warn("voice live closed", "session", b.id, "error", err, "richTools", b.rich)
+			}
+			if fallback && ctx.Err() == nil {
+				b.s.Log.Warn("voice live closed before the agent spoke with inbox/app tools; reconnecting with pack tools only", "session", b.id)
+				b.emit(ctx, map[string]any{"type": "status", "state": "reconnecting"})
+				if cerr := b.connect(ctx); cerr == nil {
+					return
+				}
+			}
 			if current && !closed && ctx.Err() == nil {
 				b.emit(ctx, map[string]any{"type": "status", "state": "error", "message": friendlyLiveError(err)})
 			}
@@ -680,7 +737,6 @@ func (b *voiceBridge) readLive(ctx context.Context, live *voice.Session) {
 		}
 		switch {
 		case m.SetupComplete != nil:
-			b.emit(ctx, map[string]any{"type": "status", "state": "ready", "model": liveModel()})
 		case m.ToolCall != nil:
 			go b.runTools(ctx, live, m.ToolCall.FunctionCalls)
 		case m.ToolCallCancellation != nil:
@@ -692,6 +748,7 @@ func (b *voiceBridge) readLive(ctx context.Context, live *voice.Session) {
 				b.mu.Unlock()
 			}
 		case m.GoAway != nil:
+			b.s.Log.Warn("voice live goAway", "session", b.id, "timeLeft", m.GoAway.TimeLeft)
 			b.emit(ctx, map[string]any{"type": "status", "state": "reconnecting"})
 			go func() {
 				if err := b.connect(ctx); err != nil {
@@ -731,6 +788,9 @@ func (b *voiceBridge) readLive(ctx context.Context, live *voice.Session) {
 			} else {
 				b.mu.Unlock()
 			}
+			b.mu.Lock()
+			b.spoke = true
+			b.mu.Unlock()
 			b.audio(ctx, pcm)
 		}
 		if sc.OutputTranscription != nil && sc.OutputTranscription.Text != "" {
@@ -757,8 +817,12 @@ func (b *voiceBridge) finishTurn(ctx context.Context) {
 	b.firstAudio, b.toolMs, b.tools, b.inTok, b.outTok = 0, 0, nil, 0, 0
 	b.lastUserAt, b.turnStart = time.Time{}, time.Time{}
 	b.mu.Unlock()
-	_ = b.s.Store.LogVoiceAs(ctx, b.id, b.person.ID, "user", you, t.Lang)
-	_ = b.s.Store.LogVoiceAs(ctx, b.id, b.person.ID, "agent", agent, "")
+	logAs := b.person.ID
+	if logAs == "" {
+		logAs = b.userID
+	}
+	_ = b.s.Store.LogVoiceAs(ctx, b.id, logAs, "user", you, t.Lang)
+	_ = b.s.Store.LogVoiceAs(ctx, b.id, logAs, "agent", agent, "")
 	b.s.learnPerson(ctx, b.person.ID, you, t.Lang)
 	if t.FirstAudioMs == 0 && t.Tools == "" {
 		b.emit(ctx, map[string]any{"type": "turn"})
@@ -790,7 +854,7 @@ func (b *voiceBridge) runTools(ctx context.Context, live *voice.Session, calls [
 		responses = append(responses, voice.FunctionResponse{ID: fc.ID, Name: fc.Name, Response: result})
 	}
 	if err := live.SendToolResponses(ctx, responses); err != nil {
-		b.s.Log.Warn("voice tool response failed", "error", err)
+		b.s.Log.Warn("voice tool response failed", "session", b.id, "error", err)
 	}
 }
 

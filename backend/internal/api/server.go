@@ -923,6 +923,8 @@ func (s *Server) Routes(webFS http.Handler) http.Handler {
 	mux.HandleFunc("POST /api/v1/voice/messages", authed(store.PermSendMessage, s.handleSendOrgMessage))
 	mux.HandleFunc("GET /api/v1/field/state", authed(store.PermReadSession, s.handleFieldState))
 	mux.HandleFunc("POST /api/v1/field/actions/{id}/{verb}", authed(store.PermSendMessage, s.handleFieldActionVerb))
+	mux.HandleFunc("GET /api/v1/voice/history", authed(store.PermReadSession, s.handleVoiceHistory))
+	mux.HandleFunc("GET /api/v1/voice/history/{session}", authed(store.PermReadSession, s.handleVoiceHistorySession))
 	mux.HandleFunc("GET /ws/voice", authed(store.PermSendMessage, s.handleVoiceSocket))
 	mux.HandleFunc("POST /api/v1/knowledge/open", authed(store.PermSendMessage, s.handleKnowledgeOpen))
 	mux.HandleFunc("PATCH /api/v1/tasks/{id}", authed(store.PermSendMessage, s.handleSetTaskState))

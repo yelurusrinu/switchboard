@@ -24,12 +24,10 @@ func (s *Server) voiceFullAccess(ctx context.Context) bool {
 // voiceDirectTools are declared one by one; every other registry tool is reached through switchboard_action.
 // inbox_search and inbox_read are left out because the voice inbox tools use those names.
 var voiceDirectTools = []string{
-	"inbox_list", "inbox_reply", "inbox_reply_draft", "inbox_forward", "inbox_done", "inbox_snooze",
-	"inbox_mark_read", "inbox_make_task", "inbox_handover", "inbox_digest", "contacts_search",
-	"mail_send", "mail_draft", "mail_drafts", "slack_message", "teams_message", "chat_list",
-	"calendar_today", "calendar_create", "day_plan", "tasks_list", "tasks_add",
-	"sessions_list", "session_send", "routines_list", "routine_save", "approval_status",
-	"meeting_list", "meeting_read", "doc_list", "doc_read", "pet_briefing",
+	"inbox_list", "inbox_reply", "inbox_reply_draft", "inbox_done", "inbox_snooze", "inbox_make_task",
+	"contacts_search", "mail_send", "mail_draft", "slack_message", "teams_message",
+	"calendar_today", "calendar_create", "tasks_list", "tasks_add",
+	"sessions_list", "session_send", "routines_list", "approval_status",
 }
 
 var voiceControlTools = map[string]bool{"switchboard_action": true, "switchboard_confirm": true, "switchboard_cancel": true}
@@ -39,9 +37,55 @@ const voiceActPrompt = `
 Full access: you can act in Switchboard for this user: reply, draft, send and forward mail and chats, add tasks, plan the day, use the calendar, message agent sessions, run routines and more. Use the named tools, or switchboard_action with any other action name. Reads and small changes run at once. Anything that sends or changes more returns status "needs_confirmation" with a readback: read it to the user, ask "confirm?", then call switchboard_confirm with the approval_id only after a clear yes, or switchboard_cancel on no. Never claim something was sent before switchboard_confirm says done.`
 
 func voiceToolDecl(t *mcp.Tool) voice.FunctionDecl {
-	schema := t.InputSchema()
-	delete(schema, "additionalProperties")
-	return voice.FunctionDecl{Name: t.Name, Description: voiceInboxTrim(t.Description, 300), Parameters: schema, Behavior: "NON_BLOCKING"}
+	schema, _ := voiceSafeSchema(t.InputSchema()).(map[string]any)
+	return voice.FunctionDecl{Name: t.Name, Description: voiceInboxTrim(t.Description, 200), Parameters: schema, Behavior: "NON_BLOCKING"}
+}
+
+var voiceSchemaKeys = map[string]bool{"type": true, "description": true, "properties": true, "required": true, "items": true, "enum": true}
+
+var voiceSchemaTypes = map[string]bool{"string": true, "number": true, "integer": true, "boolean": true, "array": true, "object": true}
+
+// voiceSafeSchema keeps only the OpenAPI subset Vertex function declarations accept (it rejects
+// keys such as additionalProperties); unknown types become string and arrays always get items.
+func voiceSafeSchema(v any) any {
+	m, ok := v.(map[string]any)
+	if !ok {
+		return v
+	}
+	out := map[string]any{}
+	for k, val := range m {
+		if !voiceSchemaKeys[k] {
+			continue
+		}
+		switch k {
+		case "properties":
+			props := map[string]any{}
+			if pm, ok := val.(map[string]any); ok {
+				for name, p := range pm {
+					props[name] = voiceSafeSchema(p)
+				}
+			}
+			out[k] = props
+		case "items":
+			out[k] = voiceSafeSchema(val)
+		case "description":
+			if d, _ := val.(string); d != "" {
+				out[k] = voiceInboxTrim(d, 200)
+			}
+		default:
+			out[k] = val
+		}
+	}
+	if t, _ := out["type"].(string); !voiceSchemaTypes[t] {
+		out["type"] = "string"
+	}
+	if out["type"] == "array" && out["items"] == nil {
+		out["items"] = map[string]any{"type": "string"}
+	}
+	if out["type"] == "object" && out["properties"] == nil {
+		out["properties"] = map[string]any{}
+	}
+	return out
 }
 
 func (s *Server) voiceAppFunctions() []voice.FunctionDecl {

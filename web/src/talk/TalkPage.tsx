@@ -6,6 +6,7 @@ import { liveVoice } from '../lib/useVoice';
 import { apiBase, socketBase } from '../lib/server';
 import { Player, startMic, type Mic } from './audio';
 import { ContextMap, type GraphEdge, type GraphNode } from './ContextMap';
+import { HistoryDrawer, RecentTranscript, recentSession, useHistoryList } from './History';
 import { OrgTree, type OrgUnit } from './OrgTree';
 import { CommsView, type Comms } from './CommsView';
 import { KnowledgeView, type DocRow } from './KnowledgeView';
@@ -687,6 +688,9 @@ export function TalkPage({ embedded, tab: railTab = 'talk', onTab }: { embedded?
   };
 
   const live = status === 'ready' || status === 'reconnecting';
+  const history = useHistoryList();
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const recent = recentSession(history.sessions);
   const sessionOpen = status !== 'idle' && status !== 'error';
   useEffect(() => {
     if (!sessionOpen) return;
@@ -701,6 +705,7 @@ export function TalkPage({ embedded, tab: railTab = 'talk', onTab }: { embedded?
 
   return (
     <div className={cx('flex flex-col text-fg', embedded ? 'min-h-0 flex-1' : 'h-[100dvh] bg-bg')}>
+      {historyOpen && <HistoryDrawer onClose={() => setHistoryOpen(false)} />}
       <header className="flex items-center gap-2.5 border-b border-border/60 px-4 py-2.5">
         <button
           type="button"
@@ -746,6 +751,17 @@ export function TalkPage({ embedded, tab: railTab = 'talk', onTab }: { embedded?
             <UIcon name="solar:stopwatch-linear" size={13} aria-hidden />
             <span data-testid="latency">{latency.firstAudioMs} ms</span>
           </span>
+        )}
+        {!history.missing && (
+          <button
+            type="button"
+            aria-label="History"
+            title="Past conversations"
+            onClick={() => setHistoryOpen(true)}
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-border/70 hover:bg-bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500"
+          >
+            <UIcon name="solar:history-linear" size={16} aria-hidden />
+          </button>
         )}
         <button
           type="button"
@@ -836,7 +852,8 @@ export function TalkPage({ embedded, tab: railTab = 'talk', onTab }: { embedded?
           <div ref={scroller} className={cx('min-h-0 flex-1 overflow-y-auto', FULL.includes(railTab) ? 'hidden' : railTab !== 'talk' && 'hidden lg:block')}>
             <div className="mx-auto w-full max-w-3xl space-y-3 px-4 py-5">
               {config.data && !config.data.hasKey && <KeyCard onAdd={() => setSettings(true)} />}
-              {entries.length === 0 &&
+              {entries.length === 0 && recent && status === 'idle' && <RecentTranscript session={recent} onStart={() => void start()} />}
+              {entries.length === 0 && !(recent && status === 'idle') &&
                 (pack ? <Welcome pack={pack} state={field.data} onAsk={ask} /> : config.data && <PackPicker onPicked={() => void qc.invalidateQueries()} />)}
               {entries.map((e) => (
                 <EntryView key={e.key} entry={e} action={e.kind === 'action' ? actions[e.id] : undefined} onConfirm={(id) => send({ type: 'confirm', id })} onCancel={(id) => send({ type: 'cancel', id })} />
