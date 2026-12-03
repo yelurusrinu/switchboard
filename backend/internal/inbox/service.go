@@ -57,6 +57,9 @@ type Service struct {
 	// Shared: the hosted Manager, many people. Only SharedSources can be
 	// connected, and their keys are kept sealed in the database.
 	Shared bool
+	// AdminOnly: the hosted Manager's Gmail inbox (SWITCHBOARD_SERVER_INBOX), one shared
+	// mailbox that only a super_admin may use; offers ServerSources only.
+	AdminOnly bool
 
 	mu      sync.Mutex
 	waState WAState
@@ -70,6 +73,9 @@ type Service struct {
 func (s *Service) Kinds() []string {
 	if s.Shared {
 		return SharedSources
+	}
+	if s.AdminOnly {
+		return ServerSources
 	}
 	return Sources
 }
@@ -89,6 +95,17 @@ func (s *Service) Offers(kind string) bool {
 func NewSharedService(st *store.Store, log *slog.Logger) *Service {
 	sec := &DBSecrets{Store: st}
 	s := &Service{Store: st, Secrets: sec, Log: log, syncing: map[string]bool{}, Shared: true}
+	s.OAuth = &OAuth{Secrets: sec, Done: s.onConnected}
+	return s
+}
+
+// ServerSources are what the admin-only hosted inbox can connect.
+var ServerSources = append([]string{"gmail"}, SharedSources...)
+
+// NewServerService is the hosted Manager's admin-only inbox: keys sealed in the database.
+func NewServerService(st *store.Store, log *slog.Logger) *Service {
+	sec := &DBSecrets{Store: st}
+	s := &Service{Store: st, Secrets: sec, Log: log, syncing: map[string]bool{}, AdminOnly: true}
 	s.OAuth = &OAuth{Secrets: sec, Done: s.onConnected}
 	return s
 }

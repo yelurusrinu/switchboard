@@ -355,6 +355,9 @@ func (s *Server) handleListTasks(w http.ResponseWriter, r *http.Request) {
 		if view.SessionTitle == "" && strings.HasPrefix(t.SessionID, "me:") {
 			view.SessionTitle = "My tasks"
 		}
+		if view.SessionTitle == "" && strings.HasPrefix(t.SessionID, "inbox:") && s.inboxHiddenFor(r.Context()) {
+			view.SessionTitle = "Inbox"
+		}
 		if view.SessionTitle == "" && strings.HasPrefix(t.SessionID, "inbox:") {
 			if item, err := s.Store.InboxItem(r.Context(), strings.TrimPrefix(t.SessionID, "inbox:")); err == nil {
 				view.SessionTitle = orText(item.Sender, "Inbox") + " · " + item.Title

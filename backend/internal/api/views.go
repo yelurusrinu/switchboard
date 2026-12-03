@@ -321,7 +321,7 @@ func (s *Server) handleViewSave(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	v, err := s.Store.SaveView(r.Context(), store.View{DocID: doc.ID, Owner: viewOwner(r), Brief: body.Brief, Sources: body.Sources, Schedule: body.Schedule, AtTime: body.AtTime, DayOfWeek: body.DayOfWeek, DayOfMonth: body.DayOfMonth}, time.Now(), scheduleLocation)
+	v, err := s.Store.SaveView(r.Context(), store.View{DocID: doc.ID, Owner: viewOwner(r), Brief: body.Brief, Sources: s.allowedViewSources(r.Context(), body.Sources), Schedule: body.Schedule, AtTime: body.AtTime, DayOfWeek: body.DayOfWeek, DayOfMonth: body.DayOfMonth}, time.Now(), scheduleLocation)
 	if err != nil {
 		s.fail(w, r, http.StatusBadRequest, sessions.CodeInvalidInput, err.Error(), err)
 		return
@@ -358,7 +358,7 @@ func (s *Server) handleViewCreate(w http.ResponseWriter, r *http.Request) {
 		title = "My view"
 	}
 	// Checked before anything is made, so a refused recipe leaves no stray document behind.
-	probe := store.View{Brief: brief, Sources: body.Sources, Schedule: body.Schedule, AtTime: body.AtTime, DayOfWeek: body.DayOfWeek, DayOfMonth: body.DayOfMonth}
+	probe := store.View{Brief: brief, Sources: s.allowedViewSources(r.Context(), body.Sources), Schedule: body.Schedule, AtTime: body.AtTime, DayOfWeek: body.DayOfWeek, DayOfMonth: body.DayOfMonth}
 	if probe.AtTime == "" {
 		probe.AtTime = "09:00"
 	}
@@ -378,7 +378,7 @@ func (s *Server) handleViewCreate(w http.ResponseWriter, r *http.Request) {
 		s.failDoc(w, r, err)
 		return
 	}
-	v, err := s.Store.SaveView(r.Context(), store.View{DocID: doc.ID, Owner: viewOwner(r), Brief: brief, Sources: body.Sources, Schedule: body.Schedule, AtTime: body.AtTime, DayOfWeek: body.DayOfWeek, DayOfMonth: body.DayOfMonth}, time.Now(), scheduleLocation)
+	v, err := s.Store.SaveView(r.Context(), store.View{DocID: doc.ID, Owner: viewOwner(r), Brief: brief, Sources: s.allowedViewSources(r.Context(), body.Sources), Schedule: body.Schedule, AtTime: body.AtTime, DayOfWeek: body.DayOfWeek, DayOfMonth: body.DayOfMonth}, time.Now(), scheduleLocation)
 	if err != nil {
 		// Defensive: the recipe was checked above, so only a database error lands here. Better no document than a stray one.
 		_ = s.Store.DeleteDoc(r.Context(), doc.ID)
@@ -427,6 +427,10 @@ func (s *Server) handleViewRefresh(w http.ResponseWriter, r *http.Request) {
 	v, err := s.Store.View(r.Context(), r.PathValue("id"))
 	if err != nil || !s.ownsView(r, v) {
 		s.fail(w, r, http.StatusNotFound, sessions.CodeInvalidInput, "That view is not here.", err)
+		return
+	}
+	if len(s.allowedViewSources(r.Context(), v.Sources)) != len(v.Sources) {
+		s.fail(w, r, http.StatusForbidden, sessions.CodePermissionDenied, "Only the instance owner can refresh a view that reads the inbox.", nil)
 		return
 	}
 	if !s.aiAllowedAnywhere(r.Context(), v) {

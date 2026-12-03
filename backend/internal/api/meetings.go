@@ -579,7 +579,7 @@ func (s *Server) copilotContext(ctx context.Context, q, exceptMeeting string) []
 			out = append(out, copilotSource{Kind: "meeting", Title: keep[i].Title, ID: keep[i].ID, Text: clipString(texts[i], 1200)})
 		}
 	}
-	if items, err := s.Store.AllInboxItems(ctx); err == nil {
+	if items, err := s.Store.AllInboxItems(ctx); err == nil && !s.inboxHiddenFor(ctx) {
 		var texts []string
 		var keep []*store.InboxItem
 		for _, it := range items {

@@ -13,7 +13,9 @@ import (
 	"time"
 
 	"github.com/bhargava/equal-work-manager/backend/internal/authdb"
+	"github.com/bhargava/equal-work-manager/backend/internal/inbox"
 	"github.com/bhargava/equal-work-manager/backend/internal/oidc"
+	"github.com/bhargava/equal-work-manager/backend/internal/store"
 )
 
 type fakeSignIns struct {
@@ -239,5 +241,73 @@ func TestSSOSafeReturnToRejectsControlCharsAndAbsoluteURLs(t *testing.T) {
 	}
 	if got := safeReturnTo("/inbox?tab=1#top"); got != "/inbox?tab=1#top" {
 		t.Fatalf("a plain path was rewritten to %q", got)
+	}
+}
+
+func TestInboxAdminOnlyRequiresManageServer(t *testing.T) {
+	srv, handler := newTestServer(t)
+	srv.Inbox = inbox.NewServerService(srv.Store, srv.Log)
+	if srv.Inbox.Offers("gmail") != true || srv.Inbox.Offers("whatsapp") {
+		t.Fatalf("server inbox kinds = %v", srv.Inbox.Kinds())
+	}
+	ctx := context.Background()
+	_, superToken, err := srv.Store.UpsertSSOUser(ctx, "sub-super", "boss@equal.in", "Boss", store.RoleSuperAdmin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, opToken, err := srv.Store.UpsertSSOUser(ctx, "sub-op", "op@equal.in", "Op", store.RoleOperator)
+	if err != nil {
+		t.Fatal(err)
+	}
+	get := func(token string) int {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/inbox/state", nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		handler.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	if code := get(opToken); code != http.StatusForbidden {
+		t.Fatalf("operator got %d, want 403", code)
+	}
+	if code := get(superToken); code == http.StatusForbidden || code == http.StatusUnauthorized {
+		t.Fatalf("super_admin got %d", code)
+	}
+}
+
+func TestAdminOnlyInboxHidesInboxDataFromOperators(t *testing.T) {
+	srv, handler := newTestServer(t)
+	ctx := context.Background()
+	super, superToken, _ := srv.Store.UpsertSSOUser(ctx, "sub-super", "boss@equal.in", "Boss", store.RoleSuperAdmin)
+	op, opToken, _ := srv.Store.UpsertSSOUser(ctx, "sub-op", "op@equal.in", "Op", store.RoleOperator)
+	opCtx := context.WithValue(ctx, ctxUser, op)
+	superCtx := context.WithValue(ctx, ctxUser, super)
+	if srv.inboxHiddenFor(opCtx) {
+		t.Fatal("desktop/no-inbox mode must not hide anything")
+	}
+	srv.Inbox = inbox.NewServerService(srv.Store, srv.Log)
+
+	get := func(path, token string) int {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		handler.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	for _, path := range []string{"/api/v1/contacts", "/api/v1/routines", "/api/v1/pet/drafts", "/api/v1/pet/briefing"} {
+		if code := get(path, opToken); code != http.StatusForbidden {
+			t.Fatalf("operator %s = %d, want 403", path, code)
+		}
+		if code := get(path, superToken); code == http.StatusForbidden {
+			t.Fatalf("super_admin %s = 403", path)
+		}
+	}
+	if !srv.inboxHiddenFor(opCtx) || srv.inboxHiddenFor(superCtx) {
+		t.Fatal("inboxHiddenFor is wrong")
+	}
+	if got := srv.allowedViewSources(opCtx, []string{"mail", "sessions", "tickets"}); len(got) != 1 || got[0] != "sessions" {
+		t.Fatalf("operator view sources = %v", got)
+	}
+	if got := srv.allowedViewSources(superCtx, []string{"mail", "sessions"}); len(got) != 2 {
+		t.Fatalf("super_admin view sources = %v", got)
 	}
 }

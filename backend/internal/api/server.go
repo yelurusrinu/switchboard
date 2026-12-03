@@ -325,6 +325,49 @@ func (s *Server) decodeLimited(w http.ResponseWriter, r *http.Request, dst any, 
 	return true
 }
 
+// adminOnlyInboxPrefixes are the routes whose handlers read the inbox; with the
+// admin-only server inbox they need PermManageServer. Other handlers that touch it
+// go through inboxReady, which checks the same.
+var adminOnlyInboxPrefixes = []string{"/api/v1/inbox", "/api/v1/calendar", "/api/v1/dayplan",
+	"/api/v1/whatsapp", "/api/v1/writing", "/api/v1/triage", "/api/v1/outbox",
+	"/api/v1/contacts", "/api/v1/pet/drafts", "/api/v1/pet/draft-edits", "/api/v1/pet/routines",
+	"/api/v1/routines", "/api/v1/pet/briefing"}
+
+// inboxHiddenFor: with the admin-only server inbox, inbox-derived data is left out
+// for anyone without PermManageServer. Always false on the desktop.
+func (s *Server) inboxHiddenFor(ctx context.Context) bool {
+	if s.Inbox == nil || !s.Inbox.AdminOnly {
+		return false
+	}
+	u := userFrom(ctx)
+	return u == nil || !store.Can(u.Role, store.PermManageServer)
+}
+
+// viewInboxSources are the view sources that read the inbox (see inboxSourcesFor in views.go).
+var viewInboxSources = map[string]bool{"mail": true, "chat": true, "github": true, "tickets": true}
+
+func (s *Server) allowedViewSources(ctx context.Context, sources []string) []string {
+	if !s.inboxHiddenFor(ctx) {
+		return sources
+	}
+	out := make([]string, 0, len(sources))
+	for _, k := range sources {
+		if !viewInboxSources[k] {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+func adminOnlyInboxPath(path string) bool {
+	for _, prefix := range adminOnlyInboxPrefixes {
+		if path == prefix || strings.HasPrefix(path, prefix+"/") {
+			return true
+		}
+	}
+	return false
+}
+
 // Routes builds the HTTP handler.
 func (s *Server) Routes(webFS http.Handler) http.Handler {
 	mux := http.NewServeMux()
@@ -1146,6 +1189,10 @@ func (s *Server) requireAuth(permission string, next http.HandlerFunc) http.Hand
 		}
 		if !store.Can(user.Role, permission) {
 			s.fail(w, r, http.StatusForbidden, sessions.CodePermissionDenied, "Your role does not allow this action.", nil)
+			return
+		}
+		if s.Inbox != nil && s.Inbox.AdminOnly && adminOnlyInboxPath(r.URL.Path) && !store.Can(user.Role, store.PermManageServer) {
+			s.fail(w, r, http.StatusForbidden, sessions.CodePermissionDenied, "Only the instance owner can use this Manager's inbox.", nil)
 			return
 		}
 		go func(id string) {

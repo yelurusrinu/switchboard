@@ -153,7 +153,7 @@ func (s *Server) commMessages(ctx context.Context, people []store.Person) ([]com
 			}
 		}
 	}
-	if items, err := s.Store.AllInboxItems(ctx); err == nil {
+	if items, err := s.Store.AllInboxItems(ctx); err == nil && !s.inboxHiddenFor(ctx) {
 		for _, it := range items {
 			if it.Source == "meetings" {
 				continue

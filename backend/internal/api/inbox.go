@@ -34,6 +34,11 @@ func (s *Server) inboxReady(w http.ResponseWriter, r *http.Request) bool {
 			"The Inbox is available in the desktop app, where the connected accounts are yours.", nil)
 		return false
 	}
+	if s.Inbox.AdminOnly && !store.Can(userRole(userFrom(r.Context())), store.PermManageServer) {
+		s.fail(w, r, http.StatusForbidden, sessions.CodeOperationRejected,
+			"Only the instance owner can use this Manager's inbox.", nil)
+		return false
+	}
 	// The hosted Manager's connections are the team's: connecting,
 	// disconnecting or changing one is for whoever manages the instance.
 	// Everyone signed in reads and answers the tickets.

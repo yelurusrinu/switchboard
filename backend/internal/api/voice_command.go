@@ -575,7 +575,7 @@ func (s *Server) contactNames(ctx context.Context) []string {
 			counts[full] += weight
 		}
 	}
-	if s.Store != nil {
+	if s.Store != nil && !s.inboxHiddenFor(ctx) {
 		if items, err := s.Store.InboxItems(ctx); err == nil {
 			for _, it := range items {
 				add(it.Sender, 3)
@@ -588,7 +588,7 @@ func (s *Server) contactNames(ctx context.Context) []string {
 			}
 		}
 	}
-	if s.Inbox != nil {
+	if s.Inbox != nil && !s.inboxHiddenFor(ctx) {
 		sctx, cancel := context.WithTimeout(ctx, 4*time.Second)
 		if people, err := s.Inbox.SlackPeople(sctx); err == nil {
 			for _, p := range people {

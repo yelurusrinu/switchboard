@@ -14,7 +14,8 @@ SECRET_DB=switchboard-database-url
 SECRET_CLIENT_ID=switchboard-google-client-id
 SECRET_CLIENT_SECRET=switchboard-google-client-secret
 SECRET_GEMINI=switchboard-gemini-api-key
-SECRETS=("$SECRET_DB" "$SECRET_CLIENT_ID" "$SECRET_CLIENT_SECRET" "$SECRET_GEMINI")
+SECRET_CONTENT_KEY=switchboard-content-key
+SECRETS=("$SECRET_DB" "$SECRET_CLIENT_ID" "$SECRET_CLIENT_SECRET" "$SECRET_GEMINI" "$SECRET_CONTENT_KEY")
 
 g() { gcloud --project "$PROJECT" "$@"; }
 say() { printf '%s\n' "$*"; }

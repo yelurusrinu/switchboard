@@ -449,7 +449,19 @@ func run(log *slog.Logger, addr, dbPath, socketPath, binary, extraOrigins string
 			}
 		}
 	}
-	if sharedInbox {
+	serverInbox := !localTrust && strings.TrimSpace(os.Getenv("SWITCHBOARD_SERVER_INBOX")) == "1"
+	if serverInbox && !sharedInbox {
+		log.Error("SWITCHBOARD_SERVER_INBOX=1 but " + contentKeyEnv + " is missing or invalid; the inbox stays off")
+	}
+	if serverInbox && sharedInbox {
+		// Kept: sync and triage. Skipped (desktop-only): pet drafts/briefings, routines,
+		// hub client and updater, agent/assistant MCP, speech, phone access.
+		apiServer.Inbox = inbox.NewServerService(db, log)
+		configureInboxGoogle(apiServer.Inbox.OAuth)
+		apiServer.TriageInBackground(taskCtx)
+		apiServer.Inbox.Start(taskCtx)
+		log.Info("admin-only server inbox on", "sources", inbox.ServerSources)
+	} else if sharedInbox {
 		// Team sources only, keys sealed in the database. Signed-in people
 		// read and answer; administrators connect (api.sharedAdminRoutes).
 		apiServer.Inbox = inbox.NewSharedService(db, log)
